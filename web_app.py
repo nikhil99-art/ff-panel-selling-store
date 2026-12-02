@@ -178,6 +178,9 @@ HTML_PAGE = """<!DOCTYPE html>
           <span>Telegram</span>
         </a>
         <div id="roleBadgeContainer" class="hidden"></div>
+        <button id="navCreateUserBtn" onclick="focusUserManagement()" class="hidden flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/40 text-amber-300 text-xs font-semibold hover:from-amber-500/30 hover:to-orange-500/30 transition shadow-sm cursor-pointer">
+          <span>👑</span> <span>Create User (यूजर बनाएं)</span>
+        </button>
         <div id="statusBadge" class="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <span id="statusText">System Ready</span>
@@ -219,46 +222,79 @@ HTML_PAGE = """<!DOCTYPE html>
       <div class="space-y-6 lg:col-span-1">
         
         <!-- Master Admin User Management Card (Only visible to Master Admin) -->
-        <div id="adminUserManagementCard" class="hidden bg-gray-900/85 p-5 rounded-2xl border border-amber-500/30 shadow-xl shadow-amber-950/20 space-y-4">
+        <div id="adminUserManagementCard" class="hidden bg-gradient-to-b from-gray-900/95 to-gray-900/85 p-5 rounded-2xl border-2 border-amber-500/40 shadow-2xl shadow-amber-950/30 space-y-4 transition-all duration-300">
           <div class="flex items-start justify-between gap-3">
             <div>
               <h2 class="text-md font-bold text-gray-100 flex items-center gap-2">
-                <span class="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center">👥</span>
-                User Management
+                <span class="w-8 h-8 rounded-xl bg-gradient-to-br from-amber-500/20 to-orange-500/20 border border-amber-500/30 flex items-center justify-center text-amber-400 text-base shadow-sm">👑</span>
+                <span>Admin Special: Create User &amp; Password</span>
               </h2>
-              <p class="text-xs text-gray-400 mt-1">Create user logins to allow other people to access your panel.</p>
+              <p class="text-xs text-amber-200/80 mt-1 font-medium">नया यूजर और पासवर्ड बनाएं — jisko bhi panel ka access dena ho uska login yahan banayein.</p>
             </div>
-            <span class="shrink-0 text-[10px] bg-amber-500/15 text-amber-300 px-2.5 py-1 rounded-full border border-amber-500/30 font-bold uppercase tracking-wide">MASTER ADMIN</span>
+            <span class="shrink-0 text-[10px] bg-gradient-to-r from-amber-500/20 to-orange-500/20 text-amber-300 px-2.5 py-1 rounded-full border border-amber-500/40 font-bold uppercase tracking-wide flex items-center gap-1 shadow-sm">
+              <span>⚡</span> MASTER ADMIN
+            </span>
+          </div>
+
+          <!-- Quick 3-Step Guide Banner -->
+          <div class="bg-amber-950/30 border border-amber-500/20 rounded-xl p-3 text-[11px] text-amber-200/90 space-y-1">
+            <div class="font-semibold text-amber-300 flex items-center gap-1 text-xs">
+              <span>📌</span> Kaise use karein (3 Simple Steps):
+            </div>
+            <ol class="list-decimal list-inside space-y-0.5 text-gray-300">
+              <li>Neeche <b>Username</b> aur <b>Password</b> type karein.</li>
+              <li><b>"Create User"</b> button dabayein.</li>
+              <li><b>"Copy Login Details"</b> karke apne dost/customer ko Telegram ya WhatsApp pe send karein!</li>
+            </ol>
           </div>
 
           <!-- Create User Form -->
-          <div class="bg-gray-950/80 p-3.5 rounded-xl border border-gray-800 space-y-3">
-            <div class="text-xs font-semibold text-gray-300 flex items-center gap-1.5">
-              <span>➕</span> Create New User Credentials
+          <div class="bg-gray-950/90 p-4 rounded-xl border border-gray-800 space-y-3 shadow-inner">
+            <div class="text-xs font-semibold text-gray-200 flex items-center gap-1.5">
+              <span>➕</span> <span>Create New User Login (नया लॉगिन जोड़ें)</span>
             </div>
-            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
               <div>
-                <label class="text-[10px] font-semibold uppercase tracking-wider text-gray-500 block mb-1">Username</label>
-                <input type="text" id="newMemberUser" placeholder="e.g. rahul99" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-gray-200 focus:outline-none focus:border-amber-500">
+                <label class="text-[10px] font-semibold uppercase tracking-wider text-amber-400/90 block mb-1">
+                  👤 Username (यूजरनेम)
+                </label>
+                <input type="text" id="newMemberUser" placeholder="jaise: rahul99" class="w-full bg-gray-900 border border-gray-700 focus:border-amber-500 rounded-lg px-3 py-2 text-xs text-gray-100 focus:outline-none transition font-mono">
               </div>
               <div>
-                <label class="text-[10px] font-semibold uppercase tracking-wider text-gray-500 block mb-1">Password</label>
-                <input type="text" id="newMemberPass" placeholder="e.g. secret123" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-gray-200 focus:outline-none focus:border-amber-500">
+                <label class="text-[10px] font-semibold uppercase tracking-wider text-amber-400/90 block mb-1">
+                  🔑 Password (पासवर्ड)
+                </label>
+                <input type="text" id="newMemberPass" placeholder="jaise: pass123" class="w-full bg-gray-900 border border-gray-700 focus:border-amber-500 rounded-lg px-3 py-2 text-xs text-gray-100 focus:outline-none transition font-mono">
               </div>
             </div>
-            <button onclick="createNewMember()" class="w-full bg-gradient-to-r from-amber-600 via-orange-600 to-amber-600 hover:from-amber-500 hover:to-orange-500 text-white font-semibold py-2 rounded-lg text-xs shadow-md shadow-amber-600/25 transition flex items-center justify-center gap-1.5">
-              <span>👤</span> Add User Access
+            <button onclick="createNewMember()" class="w-full bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-500 text-gray-950 font-bold py-2.5 rounded-xl text-xs shadow-lg shadow-amber-500/25 transition transform active:scale-95 flex items-center justify-center gap-2 cursor-pointer">
+              <span class="text-sm">➕</span>
+              <span>Create User &amp; Password / यूजर बनाएं</span>
             </button>
-            <div id="createUserStatus" class="text-[11px] text-center min-h-[14px]"></div>
+            <div id="createUserStatus" class="text-xs text-center min-h-[16px]"></div>
+
+            <!-- Dynamic Success Box with Copy Action -->
+            <div id="createdUserSuccessBox" class="hidden p-3 bg-emerald-950/40 border border-emerald-500/40 rounded-xl space-y-2">
+              <div class="text-xs text-emerald-300 font-semibold flex items-center gap-1.5">
+                <span>🎉</span> <span id="successBoxMsg">User Created Successfully!</span>
+              </div>
+              <button id="copyCreatedUserBtn" class="w-full bg-emerald-600 hover:bg-emerald-500 text-white font-semibold py-2 rounded-lg text-xs transition flex items-center justify-center gap-1.5 shadow-md cursor-pointer">
+                <span>📋</span> <span>Copy Login Message (Send to Customer)</span>
+              </button>
+            </div>
           </div>
 
           <!-- List of Created Users -->
-          <div class="space-y-2">
-            <div class="flex items-center justify-between text-xs text-gray-400 font-medium">
-              <span>Active User Logins (<span id="userCount">0</span>)</span>
-              <button onclick="loadCreatedUsers()" class="text-[11px] text-amber-400 hover:underline">Refresh</button>
+          <div class="space-y-2 pt-1">
+            <div class="flex items-center justify-between text-xs text-gray-300 font-medium">
+              <span class="flex items-center gap-1.5">
+                <span>👥</span> <span>Active Users List (<span id="userCount" class="font-bold text-amber-400">0</span>)</span>
+              </span>
+              <button onclick="loadCreatedUsers()" class="text-[11px] text-amber-400 hover:text-amber-300 hover:underline flex items-center gap-1 cursor-pointer">
+                <span>🔄</span> Refresh
+              </button>
             </div>
-            <div id="usersListContainer" class="space-y-2 max-h-56 overflow-y-auto terminal-scroll pr-1">
+            <div id="usersListContainer" class="space-y-2 max-h-60 overflow-y-auto terminal-scroll pr-1">
               <div class="text-xs text-gray-500 text-center py-3">Loading users...</div>
             </div>
           </div>
@@ -579,6 +615,8 @@ HTML_PAGE = """<!DOCTYPE html>
           // Show admin card & load users
           const uCard = document.getElementById('adminUserManagementCard');
           if (uCard) uCard.classList.remove('hidden');
+          const navBtn = document.getElementById('navCreateUserBtn');
+          if (navBtn) navBtn.classList.remove('hidden');
           loadCreatedUsers();
         } else {
           // Member Mode: Show banner and hide admin-only modification cards
@@ -605,6 +643,20 @@ HTML_PAGE = """<!DOCTYPE html>
       }
     }
 
+    function focusUserManagement() {
+      const card = document.getElementById('adminUserManagementCard');
+      if (card) {
+        card.classList.remove('hidden');
+        card.scrollIntoView({ behavior: 'smooth', block: 'center' });
+        card.classList.add('ring-4', 'ring-amber-400/80', 'ring-offset-2', 'ring-offset-gray-900');
+        setTimeout(() => {
+          card.classList.remove('ring-4', 'ring-amber-400/80', 'ring-offset-2', 'ring-offset-gray-900');
+        }, 2500);
+        const uInput = document.getElementById('newMemberUser');
+        if (uInput) uInput.focus();
+      }
+    }
+
     async function loadCreatedUsers() {
       if (!isMasterAdmin) return;
       const listContainer = document.getElementById('usersListContainer');
@@ -620,28 +672,28 @@ HTML_PAGE = """<!DOCTYPE html>
         if (countEl) countEl.textContent = users.length;
 
         if (users.length === 0) {
-          listContainer.innerHTML = '<p class="text-gray-500 text-xs py-3 text-center">No users created yet. Use the form above to add one.</p>';
+          listContainer.innerHTML = '<div class="p-4 bg-gray-950/60 rounded-xl border border-gray-800 text-gray-400 text-xs text-center space-y-1"><div>Abhi tak koi user nahi banaya gaya hai.</div><div class="text-[11px] text-amber-400/80">Upar form me Username aur Password daal kar "Create User" dabayein.</div></div>';
           return;
         }
 
         listContainer.innerHTML = users.map(u => `
-          <div class="p-2.5 bg-gray-950 rounded-xl border border-gray-800 flex items-center justify-between gap-2 text-xs">
-            <div class="space-y-0.5">
+          <div class="p-3 bg-gray-950/90 rounded-xl border border-gray-800/90 hover:border-amber-500/30 transition flex items-center justify-between gap-2 text-xs">
+            <div class="space-y-1">
               <div class="flex items-center gap-2">
-                <span class="font-bold text-gray-200 font-mono">${escapeHtml(u.username)}</span>
-                <span class="text-[10px] bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1.5 py-0.2 rounded font-mono">Member</span>
+                <span class="font-bold text-gray-100 font-mono text-sm">${escapeHtml(u.username)}</span>
+                <span class="text-[10px] bg-blue-500/15 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded font-mono font-semibold">MEMBER</span>
               </div>
-              <div class="text-[11px] text-gray-400 font-mono flex items-center gap-1.5">
-                <span>Pass: <code>${escapeHtml(u.password)}</code></span>
+              <div class="text-[11px] text-gray-400 font-mono flex items-center gap-2">
+                <span class="text-gray-300">Pass: <code class="bg-gray-900 px-1.5 py-0.5 rounded text-amber-300 border border-gray-700">${escapeHtml(u.password)}</code></span>
                 <span class="text-gray-600">•</span>
                 <span class="text-[10px] text-gray-500">${escapeHtml(u.created_at || '')}</span>
               </div>
             </div>
-            <div class="flex items-center gap-1">
-              <button onclick="copyCredentials('${escapeHtml(u.username)}', '${escapeHtml(u.password)}')" class="px-2 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg text-[11px] transition" title="Copy Login Details">
-                📋 Copy
+            <div class="flex items-center gap-1.5">
+              <button onclick="copyCredentials('${escapeHtml(u.username)}', '${escapeHtml(u.password)}')" class="px-2.5 py-1.5 bg-amber-500/10 hover:bg-amber-500/20 text-amber-300 border border-amber-500/30 rounded-lg text-xs font-semibold transition flex items-center gap-1 cursor-pointer" title="Copy Login Details">
+                <span>📋</span> Copy
               </button>
-              <button onclick="deleteCreatedUser('${escapeHtml(u.username)}')" class="px-2 py-1 bg-red-950/60 hover:bg-red-900 text-red-300 border border-red-800/40 rounded-lg text-[11px] transition" title="Delete User">
+              <button onclick="deleteCreatedUser('${escapeHtml(u.username)}')" class="px-2.5 py-1.5 bg-red-950/60 hover:bg-red-900 text-red-300 border border-red-800/40 rounded-lg text-xs font-semibold transition cursor-pointer" title="Delete User">
                 🗑️
               </button>
             </div>
@@ -656,18 +708,23 @@ HTML_PAGE = """<!DOCTYPE html>
       const uInput = document.getElementById('newMemberUser');
       const pInput = document.getElementById('newMemberPass');
       const statusEl = document.getElementById('createUserStatus');
+      const successBox = document.getElementById('createdUserSuccessBox');
+      const copyBtn = document.getElementById('copyCreatedUserBtn');
+      const successMsg = document.getElementById('successBoxMsg');
 
       const u = uInput.value.trim();
       const p = pInput.value.trim();
 
+      if (successBox) successBox.classList.add('hidden');
+
       if (!u || !p) {
-        statusEl.textContent = '❌ Username and password are required!';
-        statusEl.className = 'text-[11px] text-red-400 text-center';
+        statusEl.textContent = '❌ Username aur password dono likhna zaroori hai!';
+        statusEl.className = 'text-xs text-red-400 text-center font-medium';
         return;
       }
 
-      statusEl.textContent = 'Creating user...';
-      statusEl.className = 'text-[11px] text-gray-400 text-center';
+      statusEl.textContent = 'Creating user... kripya wait karein...';
+      statusEl.className = 'text-xs text-amber-300 text-center font-medium';
 
       try {
         const res = await fetch('/api/admin/users', {
@@ -677,24 +734,30 @@ HTML_PAGE = """<!DOCTYPE html>
         });
         const data = await res.json();
         if (res.ok && data.success) {
-          statusEl.textContent = `✅ User '${u}' created successfully!`;
-          statusEl.className = 'text-[11px] text-emerald-400 text-center';
+          statusEl.textContent = `✅ User '${u}' successfully ban gaya!`;
+          statusEl.className = 'text-xs text-emerald-400 text-center font-bold';
+          
+          if (successBox && copyBtn && successMsg) {
+            successMsg.textContent = `🎉 User '${u}' ban gaya! Send karne ke liye copy karein:`;
+            copyBtn.onclick = () => copyCredentials(u, p);
+            successBox.classList.remove('hidden');
+          }
+
           uInput.value = '';
           pInput.value = '';
           loadCreatedUsers();
-          setTimeout(() => { statusEl.textContent = ''; }, 4000);
         } else {
-          statusEl.textContent = '❌ ' + (data.error || 'Failed to create user');
-          statusEl.className = 'text-[11px] text-red-400 text-center';
+          statusEl.textContent = '❌ ' + (data.error || 'User create nahi ho paya');
+          statusEl.className = 'text-xs text-red-400 text-center font-medium';
         }
       } catch (err) {
-        statusEl.textContent = '❌ Network error creating user';
-        statusEl.className = 'text-[11px] text-red-400 text-center';
+        statusEl.textContent = '❌ Server ya Network error';
+        statusEl.className = 'text-xs text-red-400 text-center font-medium';
       }
     }
 
     async function deleteCreatedUser(username) {
-      if (!confirm(`Are you sure you want to delete user '${username}'? They will no longer be able to log in.`)) {
+      if (!confirm(`Kya aap sach me user '${username}' ko delete karna chahte hain? Delete karne ke baad yeh banda login nahi kar payega.`)) {
         return;
       }
       try {
@@ -714,14 +777,17 @@ HTML_PAGE = """<!DOCTYPE html>
 
     function copyCredentials(u, p) {
       const loginUrl = window.location.origin + '/login';
-      const text = `Decoded Nikhil Web Panel Login:\nURL: ${loginUrl}\nUsername: ${u}\nPassword: ${p}`;
-      navigator.clipboard.writeText(text).then(() => {
-        alert(`Login details for '${u}' copied to clipboard! You can share this with the user.`);
-      }).catch(() => {
+      const text = `🔥 DECODED NIKHIL WEB PANEL ACCESS\n\n🌐 Website Login: ${loginUrl}\n👤 Username: ${u}\n🔑 Password: ${p}\n\n⚠️ Note: Login karke aap panel ke bots aur matches run kar sakte hain.`;
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(() => {
+          alert(`✅ '${u}' ke login details copy ho gaye!\n\nAb aap direct Telegram ya WhatsApp pe send kar sakte hain.`);
+        }).catch(() => {
+          prompt('Copy login details:', text);
+        });
+      } else {
         prompt('Copy login details:', text);
-      });
+      }
     }
-
 
     let wasRunning = false;
     let autoLoopActive = false;
@@ -1642,6 +1708,16 @@ LOGIN_HTML = """<!DOCTYPE html>
         🔒 Login to Dashboard
       </button>
     </form>
+
+    <div class="bg-gray-950/80 border border-gray-800 rounded-2xl p-3.5 text-xs text-gray-400 space-y-1.5">
+      <div class="text-amber-400 font-semibold flex items-center gap-1.5 text-xs">
+        <span>👑</span> <span>Admin &amp; User Login Info:</span>
+      </div>
+      <p class="text-[11px] leading-relaxed text-gray-300">
+        • <b>Master Admin:</b> Railway ke <code class="text-amber-300">ADMIN_USER</code> &amp; <code class="text-amber-300">ADMIN_PASSWORD</code> se login karein.<br>
+        • <b>Users / Members:</b> Admin dwara banaye gaye username aur password se login karein.
+      </p>
+    </div>
 
     <div class="pt-3 border-t border-gray-800/80 text-center">
       <a href="https://t.me/Decoxed_nxkhil0" target="_blank" rel="noopener noreferrer" class="text-xs text-gray-400 hover:text-sky-300 transition inline-flex items-center gap-1.5">
