@@ -78,18 +78,72 @@ HTML_PAGE = """<!DOCTYPE html>
     
     <!-- Top Header -->
     <header class="flex flex-col sm:flex-row justify-between items-start sm:items-center bg-gray-900/90 backdrop-blur p-5 rounded-2xl neon-border">
-      <div class="flex items-center space-x-3">
-        <div class="w-10 h-10 rounded-xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center font-bold text-xl shadow-lg shadow-cyan-500/30">
-          ⚡
+      <div class="flex items-center space-x-3.5">
+        <div class="w-12 h-12 flex-shrink-0 filter drop-shadow-[0_0_12px_rgba(56,189,248,0.5)] transition-transform hover:scale-105">
+          <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-full h-full">
+  <defs>
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00f2fe"/>
+      <stop offset="50%" stop-color="#4facfe"/>
+      <stop offset="100%" stop-color="#7f00ff"/>
+    </linearGradient>
+    <linearGradient id="coreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#c084fc"/>
+    </linearGradient>
+    <linearGradient id="darkBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+    <filter id="neonGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#38bdf8" flood-opacity="0.6"/>
+    </filter>
+  </defs>
+  <!-- Outer Cyber Hex Shield -->
+  <polygon points="60,6 110,30 110,78 60,114 10,78 10,30" fill="url(#darkBg)" stroke="url(#shieldGrad)" stroke-width="3" filter="url(#neonGlow)"/>
+  <!-- Tech Circuit Accent Ring -->
+  <polygon points="60,15 101,35 101,73 60,103 19,73 19,35" fill="none" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="8 4" opacity="0.45"/>
+  <!-- Corner Tech Accents -->
+  <line x1="60" y1="6" x2="60" y2="15" stroke="#38bdf8" stroke-width="2"/>
+  <line x1="10" y1="30" x2="19" y2="35" stroke="#38bdf8" stroke-width="2"/>
+  <line x1="110" y1="30" x2="101" y2="35" stroke="#38bdf8" stroke-width="2"/>
+  <line x1="110" y1="78" x2="101" y2="73" stroke="#818cf8" stroke-width="2"/>
+  <line x1="10" y1="78" x2="19" y2="73" stroke="#818cf8" stroke-width="2"/>
+  <line x1="60" y1="114" x2="60" y2="103" stroke="#c084fc" stroke-width="2"/>
+  <!-- Cyber Wings / Crossbars -->
+  <path d="M28 42 L42 42 L48 50 L34 50 Z" fill="url(#coreGrad)" opacity="0.75"/>
+  <path d="M92 42 L78 42 L72 50 L86 50 Z" fill="url(#coreGrad)" opacity="0.75"/>
+  <path d="M25 54 L38 54 L44 60 L31 60 Z" fill="url(#coreGrad)" opacity="0.6"/>
+  <path d="M95 54 L82 54 L76 60 L89 60 Z" fill="url(#coreGrad)" opacity="0.6"/>
+  <path d="M30 64 L40 64 L44 68 L34 68 Z" fill="url(#coreGrad)" opacity="0.45"/>
+  <path d="M90 64 L80 64 L76 68 L86 68 Z" fill="url(#coreGrad)" opacity="0.45"/>
+  <!-- Center Aggressive Cyber Lightning / Crest -->
+  <path d="M64 22 L40 56 L56 56 L50 94 L80 50 L62 50 Z" fill="url(#shieldGrad)" filter="url(#neonGlow)"/>
+  <!-- Center Glowing Nodes -->
+  <circle cx="60" cy="53" r="2.5" fill="#ffffff"/>
+  <circle cx="60" cy="18" r="2" fill="#38bdf8"/>
+  <circle cx="60" cy="98" r="2" fill="#c084fc"/>
+</svg>
         </div>
         <div>
-          <h1 class="text-xl sm:text-2xl font-bold bg-gradient-to-r from-cyan-400 via-blue-400 to-indigo-400 bg-clip-text text-transparent">
-            Decoded Nikhil
-          </h1>
+          <div class="flex items-center gap-2 flex-wrap">
+            <h1 class="text-xl sm:text-2xl font-bold bg-gradient-to-r from-cyan-400 via-blue-400 to-indigo-400 bg-clip-text text-transparent">
+              Decoded Nikhil
+            </h1>
+            <a href="https://t.me/Decoxed_nxkhil0" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-400 text-[11px] font-semibold transition">
+              <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
+              <span>@Decoxed_nxkhil0</span>
+            </a>
+          </div>
           <p class="text-xs text-gray-400">BR Rank Squad Control Web Dashboard</p>
         </div>
       </div>
-      <div class="mt-4 sm:mt-0 flex items-center space-x-3">
+      <div class="mt-4 sm:mt-0 flex items-center space-x-2.5 flex-wrap gap-y-2">
+        <a href="https://t.me/Decoxed_nxkhil0" target="_blank" rel="noopener noreferrer" class="px-3 py-1.5 rounded-lg bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 text-sky-400 text-xs font-semibold shadow transition flex items-center gap-1.5">
+          <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
+          <span>Telegram</span>
+        </a>
         <div id="statusBadge" class="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <span id="statusText">System Ready</span>
@@ -622,14 +676,66 @@ LOGIN_HTML = """<!DOCTYPE html>
 </head>
 <body class="bg-gray-950 text-gray-100 min-h-screen flex items-center justify-center p-4">
   <div class="w-full max-w-md bg-gray-900/90 border border-gray-800 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur space-y-6">
-    <div class="text-center space-y-2">
-      <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center mx-auto shadow-lg shadow-cyan-500/30">
-        <span class="text-2xl">⚡</span>
+    <div class="text-center space-y-3">
+      <div class="w-20 h-20 mx-auto filter drop-shadow-[0_0_20px_rgba(56,189,248,0.45)] transition-transform duration-300 hover:scale-105">
+        <svg viewBox="0 0 120 120" fill="none" xmlns="http://www.w3.org/2000/svg" class="w-full h-full">
+  <defs>
+    <linearGradient id="shieldGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#00f2fe"/>
+      <stop offset="50%" stop-color="#4facfe"/>
+      <stop offset="100%" stop-color="#7f00ff"/>
+    </linearGradient>
+    <linearGradient id="coreGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#38bdf8"/>
+      <stop offset="50%" stop-color="#818cf8"/>
+      <stop offset="100%" stop-color="#c084fc"/>
+    </linearGradient>
+    <linearGradient id="darkBg" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#0f172a"/>
+      <stop offset="100%" stop-color="#020617"/>
+    </linearGradient>
+    <filter id="neonGlow" x="-20%" y="-20%" width="140%" height="140%">
+      <feDropShadow dx="0" dy="0" stdDeviation="4" flood-color="#38bdf8" flood-opacity="0.6"/>
+    </filter>
+  </defs>
+  <!-- Outer Cyber Hex Shield -->
+  <polygon points="60,6 110,30 110,78 60,114 10,78 10,30" fill="url(#darkBg)" stroke="url(#shieldGrad)" stroke-width="3" filter="url(#neonGlow)"/>
+  <!-- Tech Circuit Accent Ring -->
+  <polygon points="60,15 101,35 101,73 60,103 19,73 19,35" fill="none" stroke="#38bdf8" stroke-width="1.2" stroke-dasharray="8 4" opacity="0.45"/>
+  <!-- Corner Tech Accents -->
+  <line x1="60" y1="6" x2="60" y2="15" stroke="#38bdf8" stroke-width="2"/>
+  <line x1="10" y1="30" x2="19" y2="35" stroke="#38bdf8" stroke-width="2"/>
+  <line x1="110" y1="30" x2="101" y2="35" stroke="#38bdf8" stroke-width="2"/>
+  <line x1="110" y1="78" x2="101" y2="73" stroke="#818cf8" stroke-width="2"/>
+  <line x1="10" y1="78" x2="19" y2="73" stroke="#818cf8" stroke-width="2"/>
+  <line x1="60" y1="114" x2="60" y2="103" stroke="#c084fc" stroke-width="2"/>
+  <!-- Cyber Wings / Crossbars -->
+  <path d="M28 42 L42 42 L48 50 L34 50 Z" fill="url(#coreGrad)" opacity="0.75"/>
+  <path d="M92 42 L78 42 L72 50 L86 50 Z" fill="url(#coreGrad)" opacity="0.75"/>
+  <path d="M25 54 L38 54 L44 60 L31 60 Z" fill="url(#coreGrad)" opacity="0.6"/>
+  <path d="M95 54 L82 54 L76 60 L89 60 Z" fill="url(#coreGrad)" opacity="0.6"/>
+  <path d="M30 64 L40 64 L44 68 L34 68 Z" fill="url(#coreGrad)" opacity="0.45"/>
+  <path d="M90 64 L80 64 L76 68 L86 68 Z" fill="url(#coreGrad)" opacity="0.45"/>
+  <!-- Center Aggressive Cyber Lightning / Crest -->
+  <path d="M64 22 L40 56 L56 56 L50 94 L80 50 L62 50 Z" fill="url(#shieldGrad)" filter="url(#neonGlow)"/>
+  <!-- Center Glowing Nodes -->
+  <circle cx="60" cy="53" r="2.5" fill="#ffffff"/>
+  <circle cx="60" cy="18" r="2" fill="#38bdf8"/>
+  <circle cx="60" cy="98" r="2" fill="#c084fc"/>
+</svg>
       </div>
-      <h1 class="text-2xl font-bold bg-gradient-to-r from-cyan-400 via-blue-400 to-indigo-400 bg-clip-text text-transparent">
-        Decoded Nikhil
-      </h1>
-      <p class="text-xs text-gray-400">BR Rank Squad Control - Secure Admin Login</p>
+      <div>
+        <h1 class="text-2xl sm:text-3xl font-extrabold bg-gradient-to-r from-cyan-400 via-blue-400 to-indigo-400 bg-clip-text text-transparent tracking-wide">
+          Decoded Nikhil
+        </h1>
+        <p class="text-xs text-gray-400 mt-1">BR Rank Squad Control - Secure Admin Login</p>
+      </div>
+      <div>
+        <a href="https://t.me/Decoxed_nxkhil0" target="_blank" rel="noopener noreferrer" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-sky-500/10 hover:bg-sky-500/20 border border-sky-500/30 hover:border-sky-400/50 text-sky-400 text-xs font-semibold shadow transition transform hover:scale-105">
+          <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
+          <span>Telegram @Decoxed_nxkhil0</span>
+        </a>
+      </div>
     </div>
 
     <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
@@ -649,6 +755,13 @@ LOGIN_HTML = """<!DOCTYPE html>
         🔒 Login to Dashboard
       </button>
     </form>
+
+    <div class="pt-3 border-t border-gray-800/80 text-center">
+      <a href="https://t.me/Decoxed_nxkhil0" target="_blank" rel="noopener noreferrer" class="text-xs text-gray-400 hover:text-sky-300 transition inline-flex items-center gap-1.5">
+        <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
+        <span>Join Telegram: <span class="text-sky-400 underline">t.me/Decoxed_nxkhil0</span></span>
+      </a>
+    </div>
   </div>
 
   <script>
