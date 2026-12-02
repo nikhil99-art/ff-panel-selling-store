@@ -51,9 +51,18 @@ def load_saved_accounts():
             if not line or line.startswith("#"):
                 continue
             parts = line.split("|")
-            uid = parts[0] if len(parts) > 0 else ""
-            region = parts[2] if len(parts) > 2 and parts[2] else "IND"
-            results.append({"index": idx, "raw": line, "uid": uid, "region": region})
+            uid = parts[0].strip() if len(parts) > 0 else ""
+            pwd = parts[1].strip() if len(parts) > 1 else ""
+            region = parts[3].strip() if len(parts) > 3 and parts[3] else (parts[2].strip() if len(parts) > 2 and parts[2] else "IND")
+            is_valid = bool(uid.isdigit() and len(uid) >= 6 and len(pwd) >= 6)
+            results.append({
+                "index": idx,
+                "raw": line,
+                "uid": uid,
+                "has_pwd": bool(pwd),
+                "region": region,
+                "valid": is_valid
+            })
     return results
 
 # HTML Dashboard Page
@@ -169,37 +178,77 @@ HTML_PAGE = """<!DOCTYPE html>
             <h2 class="text-md font-bold text-gray-200 flex items-center gap-2">
               <span>🎯</span> Start BR Matches
             </h2>
-            <span class="text-xs bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded border border-blue-500/20">BR RANK</span>
+            <span class="text-xs bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded border border-blue-500/20 font-semibold">BR RANK</span>
           </div>
-          <p class="text-xs text-gray-400">Runs parallel squad matches using accounts from accs.txt.</p>
+          <p class="text-xs text-gray-400 leading-relaxed">Runs parallel squad matches using accounts from accs.txt.</p>
+          
           <div class="text-xs text-indigo-300 bg-indigo-950/40 border border-indigo-800/40 px-3 py-2 rounded-xl flex items-center justify-between">
             <span>Ready Squads:</span>
             <span id="readySquadsText" class="font-mono font-semibold text-cyan-300">0 Squads (0 bots)</span>
           </div>
-          <div class="space-y-2">
+
+          <div class="space-y-1.5">
             <label class="text-xs font-medium text-gray-300">Matches per Squad</label>
             <input type="number" id="matchRounds" value="5" min="1" max="1000" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3.5 py-2 text-sm text-gray-200 focus:outline-none focus:border-blue-500">
           </div>
-          <button onclick="startMatches()" class="w-full bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold py-2.5 rounded-xl shadow-lg shadow-blue-500/20 text-sm transition">
-            🚀 Launch BR Matches
-          </button>
+
+          <!-- Auto-Loop / Repeat Setting -->
+          <div class="bg-gray-950/80 p-3 rounded-xl border border-gray-800 space-y-2.5">
+            <div class="flex items-center justify-between">
+              <label class="text-xs font-semibold text-cyan-400 flex items-center gap-2 cursor-pointer select-none">
+                <input type="checkbox" id="autoLoopToggle" onchange="toggleAutoLoop()" class="w-4 h-4 rounded bg-gray-900 border-gray-700 text-cyan-500 focus:ring-0">
+                <span>🔁 Auto-Loop / Repeat Mode</span>
+              </label>
+              <span id="loopStatusBadge" class="text-[10px] px-2 py-0.5 rounded bg-gray-800 text-gray-400 font-mono">OFF</span>
+            </div>
+            <div id="loopDelaySection" class="hidden flex items-center justify-between gap-3 text-xs text-gray-400 pt-1 border-t border-gray-800/60">
+              <span>Delay between rounds:</span>
+              <div class="flex items-center gap-1.5 w-24">
+                <input type="number" id="loopDelaySec" value="30" min="5" max="600" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-2 py-1 text-xs text-center text-cyan-300 focus:outline-none focus:border-cyan-500 font-mono">
+                <span class="text-[11px] text-gray-500">s</span>
+              </div>
+            </div>
+            <div id="countdownBanner" class="hidden text-xs text-amber-300 bg-amber-950/40 border border-amber-800/50 p-2 rounded-lg text-center font-mono">
+              Next round starting in <span id="countdownSec" class="font-bold text-amber-200">30</span>s...
+            </div>
+          </div>
+
+          <div class="flex gap-2">
+            <button onclick="startMatches()" id="launchBtn" class="flex-1 bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white font-semibold py-2.5 rounded-xl shadow-lg shadow-blue-500/20 text-sm transition">
+              🚀 Launch BR Matches
+            </button>
+            <button onclick="stopAutoLoop()" id="stopLoopBtn" class="hidden px-3 bg-red-900/60 hover:bg-red-800 text-red-300 border border-red-700/50 text-xs font-semibold rounded-xl transition">
+              ⏹ Stop Loop
+            </button>
+          </div>
         </div>
 
         <!-- Account Generator Card -->
-        <div class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-4">
+        <div class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-3.5">
           <div class="flex items-center justify-between">
             <h2 class="text-md font-bold text-gray-200 flex items-center gap-2">
               <span>👤</span> Guest Generator
             </h2>
-            <span class="text-xs bg-cyan-500/10 text-cyan-400 px-2 py-0.5 rounded border border-cyan-500/20">Fast Gen</span>
+            <span class="text-xs bg-cyan-500/10 text-cyan-400 px-2 py-0.5 rounded border border-cyan-500/20 font-semibold">Fast Gen</span>
           </div>
+
+          <!-- Ban / Glory Warning Notice -->
+          <div class="p-3 rounded-xl bg-amber-500/10 border border-amber-500/30 text-amber-300 space-y-1">
+            <div class="flex items-center gap-1.5 font-semibold text-amber-400 text-xs">
+              <span>⚠️</span> <span>Guest Account Warning</span>
+            </div>
+            <p class="text-[11px] text-amber-300/80 leading-relaxed">
+              Guest accounts par ban risk rehta hai aur match mein <b>Glory kam milti hai</b>. High glory aur safe rank push ke liye real/bound accounts use karein.
+            </p>
+          </div>
+
           <div class="grid grid-cols-2 gap-3">
             <div class="space-y-1">
               <label class="text-xs font-medium text-gray-300">Count</label>
               <input type="number" id="genCount" value="4" min="1" max="20" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3 py-2 text-sm text-gray-200 focus:outline-none focus:border-cyan-500">
             </div>
             <div class="space-y-1">
-              <label class="text-xs font-medium text-gray-300">Name</label>
+              <label class="text-xs font-medium text-gray-300">Prefix Name</label>
               <input type="text" id="genName" value="Guest" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3 py-2 text-sm text-gray-200 focus:outline-none focus:border-cyan-500">
             </div>
           </div>
@@ -208,15 +257,97 @@ HTML_PAGE = """<!DOCTYPE html>
           </button>
         </div>
 
-        <!-- Quick Add Account -->
+        <!-- Quick Add Account (Split UID & Password) -->
+        <div class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-md font-bold text-gray-200 flex items-center gap-2">
+              <span>➕</span> Add Account
+            </h2>
+            <div class="flex space-x-1 text-[11px]">
+              <button onclick="switchAddMode('split')" id="tabSplitBtn" class="px-2.5 py-0.5 rounded bg-indigo-600 text-white font-medium">Split</button>
+              <button onclick="switchAddMode('raw')" id="tabRawBtn" class="px-2.5 py-0.5 rounded bg-gray-800 text-gray-400 hover:text-gray-200 font-medium">Raw Line</button>
+            </div>
+          </div>
+
+          <!-- Split Mode: UID & Password inputs separated -->
+          <div id="addModeSplit" class="space-y-2.5">
+            <div class="space-y-1">
+              <label class="text-xs font-medium text-gray-300 flex justify-between">
+                <span>Account UID</span>
+                <span class="text-[10px] text-gray-500">Game UID / ID</span>
+              </label>
+              <input type="text" id="newAccUid" placeholder="e.g. 8523618593" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3 py-2 text-xs font-mono text-gray-200 focus:outline-none focus:border-indigo-500">
+            </div>
+
+            <div class="space-y-1">
+              <label class="text-xs font-medium text-gray-300 flex justify-between">
+                <span>Account Password / Token</span>
+                <span class="text-[10px] text-gray-500">Auth Token</span>
+              </label>
+              <input type="text" id="newAccPwd" placeholder="e.g. EE30498AB07C857F346AE..." class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3 py-2 text-xs font-mono text-gray-200 focus:outline-none focus:border-indigo-500">
+            </div>
+
+            <div class="space-y-1">
+              <label class="text-xs font-medium text-gray-300">Server Region</label>
+              <select id="newAccRegion" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3 py-2 text-xs text-gray-200 focus:outline-none focus:border-indigo-500">
+                <option value="IND" selected>IND (India)</option>
+                <option value="BD">BD (Bangladesh)</option>
+                <option value="SG">SG (Singapore)</option>
+                <option value="PK">PK (Pakistan)</option>
+                <option value="NA">NA (North America)</option>
+                <option value="BR">BR (Brazil)</option>
+              </select>
+            </div>
+
+            <button onclick="addAccountSplit()" class="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-medium py-2 rounded-xl text-xs transition shadow-md shadow-indigo-600/20">
+              💾 Save Account to accs.txt
+            </button>
+          </div>
+
+          <!-- Raw Line Mode -->
+          <div id="addModeRaw" class="hidden space-y-2.5">
+            <p class="text-[11px] text-gray-400">Paste raw line(s) in format <code>UID|PASSWORD||IND||||||4</code>:</p>
+            <textarea id="newAccountLine" rows="3" placeholder="UID|PASSWORD||IND||||||4" class="w-full bg-gray-950 border border-gray-700 rounded-xl p-2.5 text-xs font-mono text-gray-200 focus:outline-none focus:border-indigo-500"></textarea>
+            <button onclick="addAccountRaw()" class="w-full bg-gray-800 hover:bg-gray-700 text-gray-200 font-medium py-2 rounded-xl text-xs transition">
+              Save Raw Line(s)
+            </button>
+          </div>
+
+          <div id="addAccStatus" class="text-[11px] text-center min-h-[14px]"></div>
+        </div>
+
+        <!-- Telegram Alerts Card (Optional) -->
         <div class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-3">
-          <h2 class="text-md font-bold text-gray-200 flex items-center gap-2">
-            <span>➕</span> Add Account
-          </h2>
-          <input type="text" id="newAccountLine" placeholder="UID|PASSWORD||IND||||||4" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3 py-2 text-xs text-gray-200 focus:outline-none focus:border-indigo-500">
-          <button onclick="addAccount()" class="w-full bg-gray-800 hover:bg-gray-700 text-gray-200 font-medium py-2 rounded-xl text-xs transition">
-            Save to accs.txt
-          </button>
+          <div class="flex items-center justify-between cursor-pointer select-none" onclick="toggleTelegramCard()">
+            <h2 class="text-md font-bold text-gray-200 flex items-center gap-2">
+              <span>📢</span> Telegram Alerts
+            </h2>
+            <span id="tgCardArrow" class="text-xs text-gray-400">▼</span>
+          </div>
+          <div id="tgCardBody" class="space-y-3 pt-1">
+            <p class="text-[11px] text-gray-400 leading-relaxed">
+              Match set complete hone par Telegram bot se direct notification payein.
+            </p>
+            <div class="space-y-1">
+              <label class="text-xs font-medium text-gray-300">Bot Token (from @BotFather)</label>
+              <input type="password" id="tgBotToken" placeholder="123456:ABC-DEF1234ghIkl..." class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-gray-200 font-mono focus:outline-none focus:border-sky-500">
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs font-medium text-gray-300">Chat ID</label>
+              <input type="text" id="tgChatId" placeholder="e.g. 512345678" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3 py-1.5 text-xs text-gray-200 font-mono focus:outline-none focus:border-sky-500">
+            </div>
+            <div class="flex items-center justify-between text-xs text-gray-300">
+              <label class="flex items-center gap-1.5 cursor-pointer">
+                <input type="checkbox" id="tgAlertsEnabled" class="w-3.5 h-3.5 rounded bg-gray-950 border-gray-700 text-sky-500 focus:ring-0">
+                <span>Alert on match finish</span>
+              </label>
+              <button onclick="testTelegramAlert()" class="text-sky-400 hover:underline text-[11px]">Test Alert</button>
+            </div>
+            <button onclick="saveTelegramSettings()" class="w-full bg-gray-800 hover:bg-gray-700 text-gray-200 font-medium py-1.5 rounded-xl text-xs transition">
+              💾 Save Alert Config
+            </button>
+            <div id="tgStatus" class="text-[11px] text-center min-h-[14px]"></div>
+          </div>
         </div>
 
         <!-- Guild UID Card -->
@@ -225,11 +356,11 @@ HTML_PAGE = """<!DOCTYPE html>
             <h2 class="text-md font-bold text-gray-200 flex items-center gap-2">
               <span>🛡️</span> Guild UID
             </h2>
-            <span class="text-xs bg-purple-500/10 text-purple-400 px-2 py-0.5 rounded border border-purple-500/20">Manual</span>
+            <span class="text-xs bg-purple-500/10 text-purple-400 px-2 py-0.5 rounded border border-purple-500/20 font-semibold">Manual</span>
           </div>
           <p class="text-xs text-gray-400">Save or copy target Guild UID for reference.</p>
           <div class="space-y-2">
-            <input type="text" id="guildUidInput" placeholder="Enter Guild UID (e.g. 100023456)" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3.5 py-2 text-sm text-gray-200 focus:outline-none focus:border-purple-500">
+            <input type="text" id="guildUidInput" placeholder="Enter Guild UID (e.g. 100023456)" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3.5 py-2 text-sm text-gray-200 focus:outline-none focus:border-purple-500 font-mono">
           </div>
           <div class="flex space-x-2">
             <button onclick="copyGuildUid()" class="flex-1 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold py-2 rounded-xl text-xs shadow-lg shadow-purple-500/20 transition">
@@ -239,10 +370,8 @@ HTML_PAGE = """<!DOCTYPE html>
               💾 Save
             </button>
           </div>
-          <div id="guildStatus" class="text-[11px] text-gray-500 text-center"></div>
+          <div id="guildStatus" class="text-[11px] text-gray-500 text-center min-h-[14px]"></div>
         </div>
-
-
 
       </div>
 
@@ -267,24 +396,39 @@ HTML_PAGE = """<!DOCTYPE html>
           </div>
         </div>
 
-        <!-- Saved Accounts List -->
-        <div class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-3">
-          <div class="flex justify-between items-center">
-            <h2 class="text-md font-bold text-gray-200 flex items-center gap-2">
-              <span>📋</span> Saved Accounts (<span id="accCount">0</span>)
-              <span id="squadBadge" class="text-xs bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded-full font-normal">0 Squads</span>
-            </h2>
-            <button onclick="fetchAccounts()" class="text-xs text-cyan-400 hover:underline">
-              Refresh
-            </button>
+                <!-- Saved Accounts List -->
+        <div class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-3.5">
+          <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-2">
+            <div>
+              <h2 class="text-md font-bold text-gray-200 flex items-center gap-2">
+                <span>📋</span> Saved Accounts (<span id="accCount">0</span>)
+                <span id="squadBadge" class="text-xs bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded-full font-normal">0 Squads</span>
+              </h2>
+            </div>
+            <div class="flex items-center gap-1.5 flex-wrap text-xs">
+              <button onclick="validateAccounts()" class="px-2.5 py-1 rounded-lg bg-emerald-950/60 hover:bg-emerald-900 text-emerald-300 border border-emerald-800/40 font-medium transition flex items-center gap-1">
+                <span>🔍</span> Check
+              </button>
+              <button onclick="cleanInvalidAccounts()" class="px-2.5 py-1 rounded-lg bg-red-950/60 hover:bg-red-900 text-red-300 border border-red-800/40 font-medium transition flex items-center gap-1">
+                <span>🧹</span> Clean
+              </button>
+              <button onclick="copyAllAccounts()" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 font-medium transition flex items-center gap-1">
+                <span>📋</span> Copy All
+              </button>
+              <button onclick="fetchAccounts()" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-cyan-400 font-medium transition flex items-center gap-1">
+                <span>🔄</span>
+              </button>
+            </div>
           </div>
-          <div id="accountsTable" class="max-h-48 overflow-y-auto terminal-scroll divide-y divide-gray-800 text-xs">
+
+          <div id="validationSummary" class="hidden text-xs p-2.5 rounded-xl border"></div>
+
+          <div id="accountsTable" class="max-h-60 overflow-y-auto terminal-scroll divide-y divide-gray-800 text-xs">
             <p class="text-gray-500 py-3 text-center">Loading accounts...</p>
           </div>
         </div>
 
-      </div>
-    </div>
+</div>
   </div>
 
   <script>
@@ -292,6 +436,11 @@ HTML_PAGE = """<!DOCTYPE html>
     const statusText = document.getElementById('statusText');
     const statusBadge = document.getElementById('statusBadge');
     const stopBtn = document.getElementById('stopBtn');
+
+    let wasRunning = false;
+    let autoLoopActive = false;
+    let loopCountdownTimer = null;
+    let currentAccountList = [];
 
     function appendLog(line) {
       const el = document.createElement('div');
@@ -304,7 +453,6 @@ HTML_PAGE = """<!DOCTYPE html>
       consoleBox.innerHTML = '<div class="text-gray-500">--- Console cleared ---</div>';
     }
 
-    // Connect to Server-Sent Events (SSE)
     function connectSSE() {
       const source = new EventSource('/api/logs/stream');
       source.onmessage = (e) => {
@@ -319,23 +467,105 @@ HTML_PAGE = """<!DOCTYPE html>
       try {
         const res = await fetch('/api/status');
         const data = await res.json();
+        
         if (data.running) {
           statusText.textContent = 'Process Running: ' + data.task;
           statusBadge.className = 'flex items-center space-x-2 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-400 text-xs font-semibold';
           stopBtn.classList.remove('hidden');
+          wasRunning = true;
         } else {
           statusText.textContent = 'System Ready (Idle)';
           statusBadge.className = 'flex items-center space-x-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold';
           stopBtn.classList.add('hidden');
+
+          if (wasRunning) {
+            wasRunning = false;
+            onTaskCompleted(data.task || 'BR Task');
+          }
         }
       } catch (err) {}
+    }
+
+    function onTaskCompleted(taskName) {
+      appendLog(`[PANEL] ${taskName} finished.`);
+      
+      if (document.getElementById('tgAlertsEnabled') && document.getElementById('tgAlertsEnabled').checked) {
+        sendTelegramNotification(`🎯 <b>Decoded Nikhil Panel Alert</b>\n${taskName} completed at ${new Date().toLocaleTimeString()}!`);
+      }
+
+      if (autoLoopActive) {
+        startLoopCountdown();
+      }
+    }
+
+    function toggleAutoLoop() {
+      const cb = document.getElementById('autoLoopToggle');
+      const badge = document.getElementById('loopStatusBadge');
+      const delaySec = document.getElementById('loopDelaySection');
+      const stopLoopBtn = document.getElementById('stopLoopBtn');
+      
+      if (cb.checked) {
+        autoLoopActive = true;
+        badge.textContent = 'ACTIVE';
+        badge.className = 'text-[10px] px-2 py-0.5 rounded bg-cyan-500/20 text-cyan-300 font-mono font-bold';
+        delaySec.classList.remove('hidden');
+        stopLoopBtn.classList.remove('hidden');
+        appendLog('[LOOP] Auto-Loop Mode ENABLED.');
+      } else {
+        stopAutoLoop();
+      }
+    }
+
+    function stopAutoLoop() {
+      autoLoopActive = false;
+      if (loopCountdownTimer) {
+        clearInterval(loopCountdownTimer);
+        loopCountdownTimer = null;
+      }
+      document.getElementById('autoLoopToggle').checked = false;
+      const badge = document.getElementById('loopStatusBadge');
+      badge.textContent = 'OFF';
+      badge.className = 'text-[10px] px-2 py-0.5 rounded bg-gray-800 text-gray-400 font-mono';
+      document.getElementById('loopDelaySection').classList.add('hidden');
+      document.getElementById('countdownBanner').classList.add('hidden');
+      document.getElementById('stopLoopBtn').classList.add('hidden');
+      appendLog('[LOOP] Auto-Loop Mode STOPPED.');
+    }
+
+    function startLoopCountdown() {
+      if (!autoLoopActive) return;
+      const banner = document.getElementById('countdownBanner');
+      const secEl = document.getElementById('countdownSec');
+      let remain = parseInt(document.getElementById('loopDelaySec').value || '30', 10);
+      if (remain < 5) remain = 5;
+
+      banner.classList.remove('hidden');
+      secEl.textContent = remain;
+      appendLog(`[LOOP] Auto-Loop: Next match round in ${remain} seconds...`);
+
+      if (loopCountdownTimer) clearInterval(loopCountdownTimer);
+      loopCountdownTimer = setInterval(() => {
+        remain--;
+        secEl.textContent = remain;
+        if (remain <= 0) {
+          clearInterval(loopCountdownTimer);
+          loopCountdownTimer = null;
+          banner.classList.add('hidden');
+          if (autoLoopActive) {
+            appendLog('[LOOP] Timer expired. Launching next BR round...');
+            startMatches();
+          }
+        }
+      }, 1000);
     }
 
     async function fetchAccounts() {
       try {
         const res = await fetch('/api/accounts');
         const list = await res.json();
+        currentAccountList = list;
         document.getElementById('accCount').textContent = list.length;
+        
         const squads = Math.floor(list.length / 4);
         const remainder = list.length % 4;
         let badgeText = squads + (squads !== 1 ? ' Squads' : ' Squad');
@@ -344,70 +574,117 @@ HTML_PAGE = """<!DOCTYPE html>
         }
         const badgeEl = document.getElementById('squadBadge');
         if (badgeEl) badgeEl.textContent = badgeText;
+        
         const readyEl = document.getElementById('readySquadsText');
         if (readyEl) readyEl.textContent = squads + (squads !== 1 ? ' Squads (' : ' Squad (') + (squads * 4) + ' bots)';
-        const container = document.getElementById('accountsTable');
-        if (list.length === 0) {
-          container.innerHTML = '<p class="text-gray-500 py-3 text-center">No accounts found in accs.txt.</p>';
-          return;
-        }
-        container.innerHTML = list.map(acc => `
-          <div class="py-2 flex items-center justify-between">
-            <div class="flex items-center space-x-2">
-              <span class="text-gray-500 font-mono">#${acc.index}</span>
-              <span class="text-gray-200 font-mono font-medium">UID: ${acc.uid}</span>
-              <span class="px-1.5 py-0.5 rounded bg-gray-800 text-gray-400 text-[10px]">${acc.region}</span>
-            </div>
-            <button onclick="deleteAccount(${acc.index})" class="text-red-400 hover:text-red-300 text-xs">Remove</button>
-          </div>
-        `).join('');
+        
+        renderAccountsTable(list);
       } catch (e) {}
     }
 
-    async function startMatches() {
-      const rounds = document.getElementById('matchRounds').value || 5;
-      appendLog(`[PANEL] Requesting to launch ${rounds} match(es)...`);
-      const res = await fetch('/api/run/matches', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({rounds: parseInt(rounds)})
-      });
-      const data = await res.json();
-      if (!res.ok) alert(data.error || 'Failed to start matches');
-      checkStatus();
+    function renderAccountsTable(list) {
+      const container = document.getElementById('accountsTable');
+      if (!list || list.length === 0) {
+        container.innerHTML = '<p class="text-gray-500 py-4 text-center">No accounts found in accs.txt.</p>';
+        return;
+      }
+      container.innerHTML = list.map(acc => `
+        <div class="py-2.5 flex items-center justify-between hover:bg-gray-800/40 px-2 rounded-lg transition">
+          <div class="flex items-center space-x-2.5 flex-wrap">
+            <span class="text-gray-500 font-mono text-[11px]">#${acc.index}</span>
+            <span class="text-gray-200 font-mono font-medium">${acc.uid}</span>
+            <span class="px-1.5 py-0.5 rounded bg-gray-800 text-gray-400 text-[10px] font-mono">${acc.region || 'IND'}</span>
+            ${acc.valid !== false ? 
+              '<span class="text-[10px] text-emerald-400 bg-emerald-950/60 border border-emerald-800/40 px-1.5 py-0.5 rounded font-mono">✅ Ready</span>' : 
+              '<span class="text-[10px] text-red-400 bg-red-950/60 border border-red-800/40 px-1.5 py-0.5 rounded font-mono">⚠️ Incomplete</span>'}
+          </div>
+          <button onclick="deleteAccount(${acc.index})" class="text-red-400 hover:text-red-300 text-xs px-2 py-1 rounded hover:bg-red-950/40 transition">Remove</button>
+        </div>
+      `).join('');
     }
 
-    async function generateAccounts() {
-      const count = document.getElementById('genCount').value || 4;
-      const name = document.getElementById('genName').value || 'Guest';
-      appendLog(`[PANEL] Requesting to generate ${count} guest accounts with name '${name}'...`);
-      const res = await fetch('/api/run/generate', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({count: parseInt(count), name: name})
-      });
-      const data = await res.json();
-      if (!res.ok) alert(data.error || 'Failed to generate accounts');
-      checkStatus();
+    function switchAddMode(mode) {
+      const splitDiv = document.getElementById('addModeSplit');
+      const rawDiv = document.getElementById('addModeRaw');
+      const splitBtn = document.getElementById('tabSplitBtn');
+      const rawBtn = document.getElementById('tabRawBtn');
+      
+      if (mode === 'split') {
+        splitDiv.classList.remove('hidden');
+        rawDiv.classList.add('hidden');
+        splitBtn.className = 'px-2.5 py-0.5 rounded bg-indigo-600 text-white font-medium';
+        rawBtn.className = 'px-2.5 py-0.5 rounded bg-gray-800 text-gray-400 hover:text-gray-200 font-medium';
+      } else {
+        splitDiv.classList.add('hidden');
+        rawDiv.classList.remove('hidden');
+        rawBtn.className = 'px-2.5 py-0.5 rounded bg-indigo-600 text-white font-medium';
+        splitBtn.className = 'px-2.5 py-0.5 rounded bg-gray-800 text-gray-400 hover:text-gray-200 font-medium';
+      }
     }
 
-    async function stopProcess() {
-      await fetch('/api/run/stop', {method: 'POST'});
-      appendLog('[PANEL] Stop signal sent.');
-      setTimeout(checkStatus, 1000);
+    async function addAccountSplit() {
+      const uidInput = document.getElementById('newAccUid');
+      const pwdInput = document.getElementById('newAccPwd');
+      const regionInput = document.getElementById('newAccRegion');
+      const statusEl = document.getElementById('addAccStatus');
+
+      const uid = uidInput.value.trim();
+      const pwd = pwdInput.value.trim();
+      const region = regionInput.value;
+
+      if (!uid || !pwd) {
+        statusEl.textContent = '❌ Please enter both UID and Password!';
+        statusEl.className = 'text-[11px] text-red-400 text-center';
+        return;
+      }
+
+      statusEl.textContent = 'Saving account...';
+      statusEl.className = 'text-[11px] text-gray-400 text-center';
+
+      try {
+        const res = await fetch('/api/accounts', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ uid: uid, password: pwd, region: region })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          statusEl.textContent = `✅ Account UID ${uid} added successfully!`;
+          statusEl.className = 'text-[11px] text-emerald-400 text-center';
+          uidInput.value = '';
+          pwdInput.value = '';
+          fetchAccounts();
+          setTimeout(() => { statusEl.textContent = ''; }, 3000);
+        } else {
+          statusEl.textContent = '❌ ' + (data.error || 'Failed to save');
+          statusEl.className = 'text-[11px] text-red-400 text-center';
+        }
+      } catch (err) {
+        statusEl.textContent = '❌ Network error';
+        statusEl.className = 'text-[11px] text-red-400 text-center';
+      }
     }
 
-    async function addAccount() {
-      const input = document.getElementById('newAccountLine');
-      const val = input.value.trim();
-      if (!val) return;
-      await fetch('/api/accounts', {
-        method: 'POST',
-        headers: {'Content-Type': 'application/json'},
-        body: JSON.stringify({line: val})
-      });
-      input.value = '';
-      fetchAccounts();
+    async function addAccountRaw() {
+      const rawInput = document.getElementById('newAccountLine');
+      const statusEl = document.getElementById('addAccStatus');
+      const text = rawInput.value.trim();
+      if (!text) return;
+
+      try {
+        const res = await fetch('/api/accounts', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ bulk: text })
+        });
+        if (res.ok) {
+          statusEl.textContent = '✅ Raw accounts saved!';
+          statusEl.className = 'text-[11px] text-emerald-400 text-center';
+          rawInput.value = '';
+          fetchAccounts();
+          setTimeout(() => { statusEl.textContent = ''; }, 3000);
+        }
+      } catch (e) {}
     }
 
     async function deleteAccount(idx) {
@@ -416,9 +693,162 @@ HTML_PAGE = """<!DOCTYPE html>
       fetchAccounts();
     }
 
-    connectSSE();
-    fetchAccounts();
-    setInterval(checkStatus, 3000);
+    async function validateAccounts() {
+      await fetchAccounts();
+      const valid = currentAccountList.filter(a => a.valid !== false).length;
+      const invalid = currentAccountList.length - valid;
+      const box = document.getElementById('validationSummary');
+      box.classList.remove('hidden');
+      if (invalid === 0) {
+        box.className = 'text-xs p-2.5 rounded-xl border bg-emerald-950/40 border-emerald-800/50 text-emerald-300';
+        box.innerHTML = `✅ All <b>${valid}</b> accounts have valid UID and password format!`;
+      } else {
+        box.className = 'text-xs p-2.5 rounded-xl border bg-amber-950/40 border-amber-800/50 text-amber-300 flex items-center justify-between';
+        box.innerHTML = `<span>⚠️ <b>${valid}</b> valid, <b>${invalid}</b> incomplete/invalid accounts found.</span>`;
+      }
+      setTimeout(() => { box.classList.add('hidden'); }, 6000);
+    }
+
+    async function cleanInvalidAccounts() {
+      if (!confirm('Remove all incomplete or invalid account lines from accs.txt?')) return;
+      try {
+        const res = await fetch('/api/accounts/clean', {method: 'POST'});
+        const data = await res.json();
+        alert(`Cleaned: ${data.removed} invalid account(s) removed.`);
+        fetchAccounts();
+      } catch (e) {
+        alert('Failed to clean accounts.');
+      }
+    }
+
+    function copyAllAccounts() {
+      if (!currentAccountList || currentAccountList.length === 0) {
+        alert('No accounts to copy.');
+        return;
+      }
+      const rawText = currentAccountList.map(a => a.raw).join('\n');
+      navigator.clipboard.writeText(rawText).then(() => {
+        alert(`Copied ${currentAccountList.length} accounts to clipboard!`);
+      }).catch(() => {
+        alert('Failed to copy.');
+      });
+    }
+
+    async function startMatches() {
+      const rounds = document.getElementById('matchRounds').value || 5;
+      appendLog(`[PANEL] Requesting to launch ${rounds} match(es)...`);
+      try {
+        const res = await fetch('/api/run/matches', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({rounds: parseInt(rounds)})
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          appendLog('[PANEL] Error: ' + (data.error || 'Failed to start matches'));
+          alert(data.error || 'Failed to start matches');
+        }
+        checkStatus();
+      } catch (err) {
+        appendLog('[PANEL] Network error starting matches.');
+      }
+    }
+
+    async function generateAccounts() {
+      const count = document.getElementById('genCount').value || 4;
+      const name = document.getElementById('genName').value || 'Guest';
+      appendLog(`[PANEL] Requesting to generate ${count} guest accounts with name '${name}'...`);
+      try {
+        const res = await fetch('/api/run/generate', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({count: parseInt(count), name: name})
+        });
+        const data = await res.json();
+        if (!res.ok) alert(data.error || 'Failed to generate accounts');
+        checkStatus();
+      } catch (err) {}
+    }
+
+    async function stopProcess() {
+      await fetch('/api/run/stop', {method: 'POST'});
+      appendLog('[PANEL] Stop signal sent.');
+      setTimeout(checkStatus, 1000);
+    }
+
+    function toggleTelegramCard() {
+      const body = document.getElementById('tgCardBody');
+      const arrow = document.getElementById('tgCardArrow');
+      body.classList.toggle('hidden');
+      arrow.textContent = body.classList.contains('hidden') ? '▼' : '▲';
+    }
+
+    function saveTelegramSettings() {
+      const token = document.getElementById('tgBotToken').value.trim();
+      const chatId = document.getElementById('tgChatId').value.trim();
+      const enabled = document.getElementById('tgAlertsEnabled').checked;
+      const statusEl = document.getElementById('tgStatus');
+
+      localStorage.setItem('tg_bot_token', token);
+      localStorage.setItem('tg_chat_id', chatId);
+      localStorage.setItem('tg_alerts_enabled', enabled ? '1' : '0');
+
+      statusEl.textContent = '✅ Telegram settings saved!';
+      statusEl.className = 'text-[11px] text-emerald-400 text-center';
+      setTimeout(() => { statusEl.textContent = ''; }, 3000);
+    }
+
+    async function testTelegramAlert() {
+      const token = document.getElementById('tgBotToken').value.trim();
+      const chatId = document.getElementById('tgChatId').value.trim();
+      const statusEl = document.getElementById('tgStatus');
+
+      if (!token || !chatId) {
+        statusEl.textContent = '❌ Enter Bot Token & Chat ID first!';
+        statusEl.className = 'text-[11px] text-red-400 text-center';
+        return;
+      }
+
+      statusEl.textContent = 'Sending test alert...';
+      statusEl.className = 'text-[11px] text-gray-400 text-center';
+
+      try {
+        const res = await fetch('/api/telegram/notify', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({
+            token: token,
+            chat_id: chatId,
+            message: '🚀 <b>Decoded Nikhil Panel Alert Test</b>\nTelegram connection is working perfectly!'
+          })
+        });
+        const data = await res.json();
+        if (res.ok) {
+          statusEl.textContent = '✅ Test alert delivered to your Telegram!';
+          statusEl.className = 'text-[11px] text-emerald-400 text-center';
+        } else {
+          statusEl.textContent = '❌ ' + (data.error || 'Failed to send alert');
+          statusEl.className = 'text-[11px] text-red-400 text-center';
+        }
+      } catch (e) {
+        statusEl.textContent = '❌ Error sending test alert.';
+        statusEl.className = 'text-[11px] text-red-400 text-center';
+      }
+    }
+
+    async function sendTelegramNotification(msg) {
+      const token = localStorage.getItem('tg_bot_token');
+      const chatId = localStorage.getItem('tg_chat_id');
+      if (!token || !chatId) return;
+
+      try {
+        await fetch('/api/telegram/notify', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ token: token, chat_id: chatId, message: msg })
+        });
+      } catch (e) {}
+    }
 
     function copyGuildUid() {
       const input = document.getElementById('guildUidInput');
@@ -448,14 +878,25 @@ HTML_PAGE = """<!DOCTYPE html>
     }
 
     window.addEventListener('DOMContentLoaded', () => {
-      const saved = localStorage.getItem('saved_guild_uid');
-      if (saved) {
-        const inp = document.getElementById('guildUidInput');
-        if (inp) inp.value = saved;
-      }
-    });
+      connectSSE();
+      fetchAccounts();
+      setInterval(checkStatus, 3000);
 
-  </script>
+      const savedGuild = localStorage.getItem('saved_guild_uid');
+      if (savedGuild) {
+        const inp = document.getElementById('guildUidInput');
+        if (inp) inp.value = savedGuild;
+      }
+
+      const tgToken = localStorage.getItem('tg_bot_token');
+      const tgChat = localStorage.getItem('tg_chat_id');
+      const tgEnabled = localStorage.getItem('tg_alerts_enabled');
+
+      if (tgToken && document.getElementById('tgBotToken')) document.getElementById('tgBotToken').value = tgToken;
+      if (tgChat && document.getElementById('tgChatId')) document.getElementById('tgChatId').value = tgChat;
+      if (tgEnabled === '1' && document.getElementById('tgAlertsEnabled')) document.getElementById('tgAlertsEnabled').checked = true;
+    });
+</script>
 </body>
 </html>
 """
@@ -473,11 +914,33 @@ async def accounts_get_handler(request):
 
 async def accounts_post_handler(request):
     data = await request.json()
-    line = data.get("line", "").strip()
-    if line:
+    uid = str(data.get("uid", "")).strip()
+    pwd = str(data.get("password", "")).strip()
+    region = str(data.get("region", "IND")).strip() or "IND"
+    raw_line = str(data.get("line", "")).strip()
+    bulk = str(data.get("bulk", "")).strip()
+
+    if bulk:
+        lines_added = 0
         with open(ACCS_FILE, "a", encoding="utf-8") as f:
-            f.write(line + "\n")
-    return web.json_response({"success": True})
+            for l in bulk.splitlines():
+                l = l.strip()
+                if l and not l.startswith("#"):
+                    f.write(l + "\n")
+                    lines_added += 1
+        return web.json_response({"success": True, "count": lines_added})
+
+    line_to_write = ""
+    if uid and pwd:
+        line_to_write = f"{uid}|{pwd}||{region}||||||4"
+    elif raw_line:
+        line_to_write = raw_line
+
+    if line_to_write:
+        with open(ACCS_FILE, "a", encoding="utf-8") as f:
+            f.write(line_to_write + "\n")
+        return web.json_response({"success": True, "added": line_to_write})
+    return web.json_response({"error": "UID and password required"}, status=400)
 
 async def accounts_delete_handler(request):
     idx = int(request.query.get("index", -1))
@@ -488,6 +951,35 @@ async def accounts_delete_handler(request):
             for acc in accounts:
                 f.write(acc["raw"] + "\n")
     return web.json_response({"success": True})
+
+async def accounts_clean_handler(request):
+    accounts = load_saved_accounts()
+    valid_accs = [a for a in accounts if a.get("valid")]
+    removed = len(accounts) - len(valid_accs)
+    with open(ACCS_FILE, "w", encoding="utf-8") as f:
+        for acc in valid_accs:
+            f.write(acc["raw"] + "\n")
+    return web.json_response({"success": True, "removed": removed, "remaining": len(valid_accs)})
+
+async def telegram_notify_handler(request):
+    data = await request.json()
+    token = str(data.get("token", "")).strip()
+    chat_id = str(data.get("chat_id", "")).strip()
+    message = str(data.get("message", "Decoded Nikhil Alert")).strip()
+
+    if not token or not chat_id:
+        return web.json_response({"error": "Missing token or chat_id"}, status=400)
+
+    url = f"https://api.telegram.org/bot{token}/sendMessage"
+    try:
+        async with aiohttp.ClientSession() as session:
+            async with session.post(url, json={"chat_id": chat_id, "text": message, "parse_mode": "HTML"}, timeout=10) as resp:
+                res = await resp.json()
+                if resp.status == 200 and res.get("ok"):
+                    return web.json_response({"success": True})
+                return web.json_response({"error": res.get("description", "Telegram error")}, status=400)
+    except Exception as e:
+        return web.json_response({"error": str(e)}, status=500)
 
 async def run_matches_handler(request):
     global current_process
@@ -847,6 +1339,8 @@ def create_app():
     app.router.add_get("/api/accounts", accounts_get_handler)
     app.router.add_post("/api/accounts", accounts_post_handler)
     app.router.add_delete("/api/accounts", accounts_delete_handler)
+    app.router.add_post("/api/accounts/clean", accounts_clean_handler)
+    app.router.add_post("/api/telegram/notify", telegram_notify_handler)
     app.router.add_post("/api/run/matches", run_matches_handler)
     app.router.add_post("/api/run/generate", run_generate_handler)
     app.router.add_post("/api/run/stop", run_stop_handler)
