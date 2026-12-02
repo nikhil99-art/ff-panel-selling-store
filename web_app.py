@@ -178,7 +178,7 @@ HTML_PAGE = """<!DOCTYPE html>
           <span>Telegram</span>
         </a>
         <div id="roleBadgeContainer" class="hidden"></div>
-        <button id="navCreateUserBtn" onclick="focusUserManagement()" class="hidden flex items-center gap-1 px-3 py-1.5 rounded-full bg-gradient-to-r from-amber-500/20 to-orange-500/20 border border-amber-500/40 text-amber-300 text-xs font-semibold hover:from-amber-500/30 hover:to-orange-500/30 transition shadow-sm cursor-pointer">
+        <button id="navCreateUserBtn" onclick="focusUserManagement()" class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-500/25 via-orange-500/25 to-amber-600/25 border-2 border-amber-500/60 text-amber-300 text-xs font-bold hover:from-amber-500/40 hover:to-orange-500/40 transition shadow-md shadow-amber-500/20 cursor-pointer animate-pulse">
           <span>👑</span> <span>Create User (यूजर बनाएं)</span>
         </button>
         <div id="statusBadge" class="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
@@ -222,7 +222,7 @@ HTML_PAGE = """<!DOCTYPE html>
       <div class="space-y-6 lg:col-span-1">
         
         <!-- Master Admin User Management Card (Only visible to Master Admin) -->
-        <div id="adminUserManagementCard" class="hidden bg-gradient-to-b from-gray-900/95 to-gray-900/85 p-5 rounded-2xl border-2 border-amber-500/40 shadow-2xl shadow-amber-950/30 space-y-4 transition-all duration-300">
+        <div id="adminUserManagementCard" class="bg-gradient-to-b from-gray-900/95 to-gray-900/85 p-5 rounded-2xl border-2 border-amber-500/60 shadow-2xl shadow-amber-950/40 space-y-4 transition-all duration-300 ring-2 ring-amber-500/20">
           <div class="flex items-start justify-between gap-3">
             <div>
               <h2 class="text-md font-bold text-gray-100 flex items-center gap-2">
@@ -1266,6 +1266,10 @@ HTML_PAGE = """<!DOCTYPE html>
 
     window.addEventListener('DOMContentLoaded', () => {
       checkCurrentUser();
+      loadCreatedUsers();
+      if (window.location.hash === '#adminUserManagementCard') {
+        setTimeout(focusUserManagement, 300);
+      }
       connectSSE();
       fetchAccounts();
       setInterval(checkStatus, 3000);
@@ -1295,7 +1299,18 @@ HTML_PAGE = """<!DOCTYPE html>
 """
 
 async def index_handler(request):
-    return web.Response(text=HTML_PAGE, content_type="text/html")
+    user = get_current_user(request)
+    page = HTML_PAGE
+    # For regular restricted members, hide admin management on the server side
+    if user and user.get("role") == "user" and not user.get("is_admin"):
+        page = page.replace('id="adminUserManagementCard" class="', 'id="adminUserManagementCard" class="hidden ')
+        page = page.replace('id="navCreateUserBtn" class="', 'id="navCreateUserBtn" class="hidden ')
+    
+    resp = web.Response(text=page, content_type="text/html")
+    resp.headers["Cache-Control"] = "no-store, no-cache, must-revalidate, max-age=0"
+    resp.headers["Pragma"] = "no-cache"
+    resp.headers["Expires"] = "0"
+    return resp
 
 async def status_handler(request):
     running = current_process is not None and current_process.returncode is None
@@ -1576,6 +1591,10 @@ def get_current_user(request):
                     return {"username": username, "role": "user", "is_admin": False}
         elif hmac.compare_digest(token, compute_auth_token()):
             return {"username": ADMIN_USER or "admin", "role": "admin", "is_admin": True}
+        else:
+            legacy_token = hashlib.sha256(f"{ADMIN_USER}:{ADMIN_PASSWORD}".encode()).hexdigest()
+            if (ADMIN_USER or ADMIN_PASSWORD) and legacy_token and hmac.compare_digest(token, legacy_token):
+                return {"username": ADMIN_USER or "admin", "role": "admin", "is_admin": True}
 
     # 2. HTTP Basic Auth fallback
     auth_header = request.headers.get("Authorization", "")
@@ -1884,6 +1903,8 @@ async def admin_users_delete_handler(request):
 def create_app():
     app = web.Application(middlewares=[auth_middleware])
     app.router.add_get("/", index_handler)
+    app.router.add_get("/admin", lambda r: web.HTTPFound("/#adminUserManagementCard"))
+    app.router.add_get("/users", lambda r: web.HTTPFound("/#adminUserManagementCard"))
     app.router.add_get("/login", login_page_handler)
     app.router.add_post("/api/login", login_api_handler)
     app.router.add_get("/logout", logout_handler)
