@@ -1,17 +1,18 @@
-# FF Panel Selling Store
+# MIDxCYBERZONE BR Rank Squad Control Panel (Web & CLI)
 
-Ready for deployment on Railway.
+Standalone BR Rank Matchmaking & Account Generator tool with a sleek Web Dashboard.
 
-## Structure
-- public/index.html - Customer store
-- public/admin.html - Admin dashboard
-- server.js - Express server configured for Railway ($PORT)
-- Rules.md - Firebase Realtime Database rules
+## Features
+- **Modern Web Dashboard**: Control matches, generate accounts, and view logs directly from a browser.
+- **Live Terminal Window**: Real-time streaming logs from matches and generator processes.
+- **Account Manager**: View and manage saved accounts in `accs.txt`.
+- **One-Click Deploy**: Fully configured for Railway with Docker support.
+- **CLI Mode**: Still supports the classic `python3 app.py` in terminal/Termux.
 
-## Configuration
-Replace the placeholder Firebase configuration in public/index.html and public/admin.html with your Firebase project credentials.
+## How to Deploy on Railway
 
-## Deploying to Railway
-1. Upload these files to a GitHub repository.
-2. In Railway (railway.com), select "New Project" -> "Deploy from GitHub repo".
-3. Select your repository. Railway will detect Node.js and run it automatically!
+1. Open [Railway.app](https://railway.app) and click **+ New Project**.
+2. Select **Deploy from GitHub repo** and choose `nikhil99-art/midx-br-panel`.
+3. Go to the project **Settings** tab.
+4. Under **Networking**, click **Generate Domain**.
+5. Open your generated domain link in any browser to access the Web Control Panel!

@@ -1,3 +1,6 @@
-node_modules
-.DS_Store
+__pycache__/
+*.pyc
+*.pyo
+device_rotation.json
+device_rotation.tmp
 *.log
