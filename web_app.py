@@ -113,6 +113,10 @@ HTML_PAGE = """<!DOCTYPE html>
             <span class="text-xs bg-blue-500/10 text-blue-400 px-2 py-0.5 rounded border border-blue-500/20">BR RANK</span>
           </div>
           <p class="text-xs text-gray-400">Runs parallel squad matches using accounts from accs.txt.</p>
+          <div class="text-xs text-indigo-300 bg-indigo-950/40 border border-indigo-800/40 px-3 py-2 rounded-xl flex items-center justify-between">
+            <span>Ready Squads:</span>
+            <span id="readySquadsText" class="font-mono font-semibold text-cyan-300">0 Squads (0 bots)</span>
+          </div>
           <div class="space-y-2">
             <label class="text-xs font-medium text-gray-300">Matches per Squad</label>
             <input type="number" id="matchRounds" value="5" min="1" max="1000" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3.5 py-2 text-sm text-gray-200 focus:outline-none focus:border-blue-500">
@@ -209,6 +213,7 @@ HTML_PAGE = """<!DOCTYPE html>
           <div class="flex justify-between items-center">
             <h2 class="text-md font-bold text-gray-200 flex items-center gap-2">
               <span>📋</span> Saved Accounts (<span id="accCount">0</span>)
+              <span id="squadBadge" class="text-xs bg-indigo-500/20 text-indigo-300 border border-indigo-500/30 px-2 py-0.5 rounded-full font-normal">0 Squads</span>
             </h2>
             <button onclick="fetchAccounts()" class="text-xs text-cyan-400 hover:underline">
               Refresh
@@ -272,6 +277,16 @@ HTML_PAGE = """<!DOCTYPE html>
         const res = await fetch('/api/accounts');
         const list = await res.json();
         document.getElementById('accCount').textContent = list.length;
+        const squads = Math.floor(list.length / 4);
+        const remainder = list.length % 4;
+        let badgeText = squads + (squads !== 1 ? ' Squads' : ' Squad');
+        if (remainder > 0) {
+          badgeText += ' (+' + remainder + ' waiting)';
+        }
+        const badgeEl = document.getElementById('squadBadge');
+        if (badgeEl) badgeEl.textContent = badgeText;
+        const readyEl = document.getElementById('readySquadsText');
+        if (readyEl) readyEl.textContent = squads + (squads !== 1 ? ' Squads (' : ' Squad (') + (squads * 4) + ' bots)';
         const container = document.getElementById('accountsTable');
         if (list.length === 0) {
           container.innerHTML = '<p class="text-gray-500 py-3 text-center">No accounts found in accs.txt.</p>';
