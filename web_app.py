@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """
-MIDxCYBERZONE BR Rank Web Dashboard
+Decoded Nikhil BR Rank Web Dashboard
 Modern web interface for controlling BR Matchmaking and Account Management.
 Compatible with Railway, Docker, VPS, and local execution.
 """
@@ -60,7 +60,7 @@ HTML_PAGE = """<!DOCTYPE html>
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>MIDxCYBERZONE - BR Rank Web Panel</title>
+  <title>Decoded Nikhil - BR Rank Web Panel</title>
   <script src="https://cdn.tailwindcss.com"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;600;700&display=swap');
@@ -82,7 +82,7 @@ HTML_PAGE = """<!DOCTYPE html>
         </div>
         <div>
           <h1 class="text-xl sm:text-2xl font-bold bg-gradient-to-r from-cyan-400 via-blue-400 to-indigo-400 bg-clip-text text-transparent">
-            MIDxCYBERZONE
+            Decoded Nikhil
           </h1>
           <p class="text-xs text-gray-400">BR Rank Squad Control Web Dashboard</p>
         </div>
@@ -155,6 +155,31 @@ HTML_PAGE = """<!DOCTYPE html>
             Save to accs.txt
           </button>
         </div>
+
+        <!-- Guild UID Card -->
+        <div class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-3">
+          <div class="flex items-center justify-between">
+            <h2 class="text-md font-bold text-gray-200 flex items-center gap-2">
+              <span>🛡️</span> Guild UID
+            </h2>
+            <span class="text-xs bg-purple-500/10 text-purple-400 px-2 py-0.5 rounded border border-purple-500/20">Manual</span>
+          </div>
+          <p class="text-xs text-gray-400">Save or copy target Guild UID for reference.</p>
+          <div class="space-y-2">
+            <input type="text" id="guildUidInput" placeholder="Enter Guild UID (e.g. 100023456)" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3.5 py-2 text-sm text-gray-200 focus:outline-none focus:border-purple-500">
+          </div>
+          <div class="flex space-x-2">
+            <button onclick="copyGuildUid()" class="flex-1 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold py-2 rounded-xl text-xs shadow-lg shadow-purple-500/20 transition">
+              📋 Copy UID
+            </button>
+            <button onclick="saveGuildUid()" class="px-3 bg-gray-800 hover:bg-gray-700 text-gray-200 font-medium py-2 rounded-xl text-xs transition">
+              💾 Save
+            </button>
+          </div>
+          <div id="guildStatus" class="text-[11px] text-gray-500 text-center"></div>
+        </div>
+
+
 
       </div>
 
@@ -320,6 +345,42 @@ HTML_PAGE = """<!DOCTYPE html>
     connectSSE();
     fetchAccounts();
     setInterval(checkStatus, 3000);
+
+    function copyGuildUid() {
+      const input = document.getElementById('guildUidInput');
+      const val = input.value.trim();
+      if (!val) {
+        document.getElementById('guildStatus').textContent = 'Please enter a Guild UID first.';
+        return;
+      }
+      navigator.clipboard.writeText(val).then(() => {
+        document.getElementById('guildStatus').textContent = 'Guild UID copied to clipboard!';
+        setTimeout(() => { document.getElementById('guildStatus').textContent = ''; }, 3000);
+      }).catch(() => {
+        input.select();
+        document.execCommand('copy');
+        document.getElementById('guildStatus').textContent = 'Guild UID copied!';
+        setTimeout(() => { document.getElementById('guildStatus').textContent = ''; }, 3000);
+      });
+    }
+
+    function saveGuildUid() {
+      const val = document.getElementById('guildUidInput').value.trim();
+      if (val) {
+        localStorage.setItem('saved_guild_uid', val);
+        document.getElementById('guildStatus').textContent = 'Guild UID saved locally.';
+        setTimeout(() => { document.getElementById('guildStatus').textContent = ''; }, 3000);
+      }
+    }
+
+    window.addEventListener('DOMContentLoaded', () => {
+      const saved = localStorage.getItem('saved_guild_uid');
+      if (saved) {
+        const inp = document.getElementById('guildUidInput');
+        if (inp) inp.value = saved;
+      }
+    });
+
   </script>
 </body>
 </html>
@@ -492,6 +553,6 @@ def create_app():
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 8080))
-    print(f"Starting MIDxCYBERZONE Web Panel on port {port}...")
+    print(f"Starting Decoded Nikhil Web Panel on port {port}...")
     app = create_app()
     web.run_app(app, host="0.0.0.0", port=port)
