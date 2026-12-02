@@ -351,26 +351,35 @@ HTML_PAGE = """<!DOCTYPE html>
         </div>
 
         <!-- Guild UID Card -->
-        <div class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-3">
-          <div class="flex items-center justify-between">
-            <h2 class="text-md font-bold text-gray-200 flex items-center gap-2">
-              <span>🛡️</span> Guild UID
-            </h2>
-            <span class="text-xs bg-purple-500/10 text-purple-400 px-2 py-0.5 rounded border border-purple-500/20 font-semibold">Manual</span>
+        <div class="bg-gray-900/80 p-5 rounded-2xl border border-purple-500/20 shadow-lg shadow-purple-950/20 space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h2 class="text-md font-bold text-gray-100 flex items-center gap-2">
+                <span class="w-8 h-8 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center">🛡️</span>
+                Guild UID
+              </h2>
+              <p class="text-xs text-gray-400 mt-2">Keep a Guild UID handy for manual reference.</p>
+            </div>
+            <span class="shrink-0 text-[10px] bg-purple-500/10 text-purple-300 px-2 py-1 rounded-full border border-purple-500/20 font-semibold">MANUAL ONLY</span>
           </div>
-          <p class="text-xs text-gray-400">Save or copy target Guild UID for reference.</p>
-          <div class="space-y-2">
-            <input type="text" id="guildUidInput" placeholder="Enter Guild UID (e.g. 100023456)" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3.5 py-2 text-sm text-gray-200 focus:outline-none focus:border-purple-500 font-mono">
+          <label for="guildUidInput" class="block text-[11px] font-semibold uppercase tracking-wider text-gray-500">Target Guild UID</label>
+          <div class="relative">
+            <input type="text" id="guildUidInput" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="guildUidHelp guildUidCount" placeholder="e.g. 100023456" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3.5 py-3 pr-16 text-sm text-gray-100 placeholder:text-gray-600 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 font-mono">
+            <span id="guildUidCount" class="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-gray-600 font-mono">0 chars</span>
           </div>
-          <div class="flex space-x-2">
-            <button onclick="copyGuildUid()" class="flex-1 bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold py-2 rounded-xl text-xs shadow-lg shadow-purple-500/20 transition">
-              📋 Copy UID
+          <p id="guildUidHelp" class="text-[11px] text-gray-500">Saved only in this browser on this device. This field does not join or change a guild.</p>
+          <div class="grid grid-cols-3 gap-2">
+            <button onclick="copyGuildUid()" class="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold py-2.5 rounded-xl text-xs shadow-lg shadow-purple-500/20 transition">
+              📋 Copy
             </button>
-            <button onclick="saveGuildUid()" class="px-3 bg-gray-800 hover:bg-gray-700 text-gray-200 font-medium py-2 rounded-xl text-xs transition">
+            <button onclick="saveGuildUid()" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 font-medium py-2.5 rounded-xl text-xs transition">
               💾 Save
             </button>
+            <button onclick="clearGuildUid()" class="bg-gray-950 hover:bg-gray-800 border border-gray-800 text-gray-400 hover:text-gray-200 font-medium py-2.5 rounded-xl text-xs transition">
+              ✕ Clear
+            </button>
           </div>
-          <div id="guildStatus" class="text-[11px] text-gray-500 text-center min-h-[14px]"></div>
+          <div id="guildStatus" role="status" aria-live="polite" class="text-[11px] text-center min-h-[14px] text-gray-400"></div>
         </div>
 
       </div>
@@ -850,31 +859,66 @@ HTML_PAGE = """<!DOCTYPE html>
       } catch (e) {}
     }
 
-    function copyGuildUid() {
+    function setGuildStatus(message, isError = false) {
+      const status = document.getElementById('guildStatus');
+      status.textContent = message;
+      status.className = `text-[11px] text-center min-h-[14px] ${isError ? 'text-rose-400' : 'text-emerald-400'}`;
+    }
+
+    function updateGuildUidCount() {
+      const input = document.getElementById('guildUidInput');
+      const count = document.getElementById('guildUidCount');
+      if (input && count) count.textContent = `${input.value.trim().length} chars`;
+    }
+
+    async function copyGuildUid() {
       const input = document.getElementById('guildUidInput');
       const val = input.value.trim();
       if (!val) {
-        document.getElementById('guildStatus').textContent = 'Please enter a Guild UID first.';
+        setGuildStatus('Enter a Guild UID first.', true);
+        input.focus();
         return;
       }
-      navigator.clipboard.writeText(val).then(() => {
-        document.getElementById('guildStatus').textContent = 'Guild UID copied to clipboard!';
-        setTimeout(() => { document.getElementById('guildStatus').textContent = ''; }, 3000);
-      }).catch(() => {
+      try {
+        await navigator.clipboard.writeText(val);
+      } catch (e) {
+        input.focus();
         input.select();
-        document.execCommand('copy');
-        document.getElementById('guildStatus').textContent = 'Guild UID copied!';
-        setTimeout(() => { document.getElementById('guildStatus').textContent = ''; }, 3000);
-      });
+        const copied = document.execCommand('copy');
+        input.setSelectionRange(val.length, val.length);
+        if (!copied) {
+          setGuildStatus('Copy failed. Select and copy the UID manually.', true);
+          return;
+        }
+      }
+      setGuildStatus('Guild UID copied.');
     }
 
     function saveGuildUid() {
-      const val = document.getElementById('guildUidInput').value.trim();
-      if (val) {
-        localStorage.setItem('saved_guild_uid', val);
-        document.getElementById('guildStatus').textContent = 'Guild UID saved locally.';
-        setTimeout(() => { document.getElementById('guildStatus').textContent = ''; }, 3000);
+      const input = document.getElementById('guildUidInput');
+      const val = input.value.trim();
+      if (!val) {
+        setGuildStatus('Enter a Guild UID before saving.', true);
+        input.focus();
+        return;
       }
+      try {
+        localStorage.setItem('saved_guild_uid', val);
+        input.value = val;
+        updateGuildUidCount();
+        setGuildStatus('Saved in this browser on this device.');
+      } catch (e) {
+        setGuildStatus('Could not save in this browser. Check storage settings.', true);
+      }
+    }
+
+    function clearGuildUid() {
+      const input = document.getElementById('guildUidInput');
+      input.value = '';
+      try { localStorage.removeItem('saved_guild_uid'); } catch (e) {}
+      updateGuildUidCount();
+      setGuildStatus('Guild UID cleared.');
+      input.focus();
     }
 
     window.addEventListener('DOMContentLoaded', () => {
@@ -882,10 +926,15 @@ HTML_PAGE = """<!DOCTYPE html>
       fetchAccounts();
       setInterval(checkStatus, 3000);
 
-      const savedGuild = localStorage.getItem('saved_guild_uid');
-      if (savedGuild) {
+      try {
+        const savedGuild = localStorage.getItem('saved_guild_uid');
         const inp = document.getElementById('guildUidInput');
-        if (inp) inp.value = savedGuild;
+        if (savedGuild && inp) inp.value = savedGuild;
+      } catch (e) {}
+      const guildInput = document.getElementById('guildUidInput');
+      if (guildInput) {
+        guildInput.addEventListener('input', updateGuildUidCount);
+        updateGuildUidCount();
       }
 
       const tgToken = localStorage.getItem('tg_bot_token');
