@@ -6,6 +6,7 @@ Compatible with Railway, Docker, VPS, and local execution.
 """
 import asyncio
 import os
+import time
 import sys
 import json
 import hmac
@@ -16,6 +17,7 @@ from aiohttp import web
 
 ROOT = Path(__file__).resolve().parent
 ACCS_FILE = ROOT / "accs.txt"
+USERS_FILE = ROOT / "panel_users.json"
 
 # State management
 current_process = None
@@ -40,6 +42,28 @@ async def read_stream(stream, prefix=""):
             break
         text = line.decode('utf-8', errors='replace').rstrip()
         broadcast_log(f"{prefix}{text}")
+
+
+def load_panel_users():
+    if not USERS_FILE.exists():
+        return []
+    try:
+        with open(USERS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            if isinstance(data, list):
+                return data
+            elif isinstance(data, dict):
+                return data.get("users", [])
+    except Exception:
+        pass
+    return []
+
+def save_panel_users(users):
+    try:
+        with open(USERS_FILE, "w", encoding="utf-8") as f:
+            json.dump({"users": users}, f, indent=2)
+    except Exception as e:
+        print(f"Error saving users file: {e}")
 
 def load_saved_accounts():
     if not ACCS_FILE.exists():
@@ -153,6 +177,7 @@ HTML_PAGE = """<!DOCTYPE html>
           <svg class="w-3.5 h-3.5 fill-current" viewBox="0 0 24 24"><path d="M12 2C6.48 2 2 6.48 2 12s4.48 10 10 10 10-4.48 10-10S17.52 2 12 2zm4.64 6.8c-.15 1.58-.8 5.42-1.13 7.19-.14.75-.42 1-.68 1.03-.58.05-1.02-.38-1.58-.75-.88-.58-1.38-.94-2.23-1.5-.99-.65-.35-1.01.22-1.59.15-.15 2.71-2.48 2.76-2.69a.2.2 0 00-.05-.18c-.06-.05-.14-.03-.21-.02-.09.02-1.49.95-4.22 2.79-.4.27-.76.41-1.08.4-.36-.01-1.04-.2-1.55-.37-.63-.2-1.12-.31-1.08-.66.02-.18.27-.36.75-.55 2.92-1.27 4.86-2.11 5.83-2.51 2.78-1.16 3.35-1.36 3.73-1.36.08 0 .27.02.39.12.1.08.13.19.14.27-.01.06.01.24 0 .38z"/></svg>
           <span>Telegram</span>
         </a>
+        <div id="roleBadgeContainer" class="hidden"></div>
         <div id="statusBadge" class="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
           <span class="w-2 h-2 rounded-full bg-emerald-400 animate-pulse"></span>
           <span id="statusText">System Ready</span>
@@ -166,12 +191,79 @@ HTML_PAGE = """<!DOCTYPE html>
       </div>
     </header>
 
+    <!-- Regular Member Notice Banner (Shown only for non-admin accounts) -->
+    <div id="regularUserBanner" class="hidden mb-6 bg-gradient-to-r from-blue-950/70 via-indigo-950/50 to-gray-900 border border-blue-500/30 p-4 rounded-2xl flex items-center justify-between gap-3 shadow-xl">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-xl bg-blue-500/15 border border-blue-500/30 flex items-center justify-center text-blue-300 text-lg shrink-0">
+          🛡️
+        </div>
+        <div>
+          <div class="text-xs font-bold text-blue-200 flex items-center gap-2">
+            <span>Member Access Mode Active</span>
+            <span class="text-[10px] bg-blue-500/20 text-blue-300 border border-blue-500/30 px-2 py-0.5 rounded font-mono">VIEWER MODE</span>
+          </div>
+          <p class="text-[11px] text-blue-300/80 mt-0.5">
+            You are logged in with Member permissions. You can view the live console and match squads. Changing accounts, generating guest accounts, and modifying settings are restricted to the <b>Master Admin</b>.
+          </p>
+        </div>
+      </div>
+      <div class="shrink-0 text-right hidden sm:block">
+        <span class="text-[10px] text-blue-400 font-mono bg-blue-950 border border-blue-800/50 px-2.5 py-1 rounded-lg">Protected by Master Admin</span>
+      </div>
+    </div>
+
     <!-- Main Grid -->
     <div class="grid grid-cols-1 lg:grid-cols-3 gap-6">
       
       <!-- Action Controls (Left Column) -->
       <div class="space-y-6 lg:col-span-1">
         
+        <!-- Master Admin User Management Card (Only visible to Master Admin) -->
+        <div id="adminUserManagementCard" class="hidden bg-gray-900/85 p-5 rounded-2xl border border-amber-500/30 shadow-xl shadow-amber-950/20 space-y-4">
+          <div class="flex items-start justify-between gap-3">
+            <div>
+              <h2 class="text-md font-bold text-gray-100 flex items-center gap-2">
+                <span class="w-8 h-8 rounded-xl bg-amber-500/10 border border-amber-500/20 flex items-center justify-center">👥</span>
+                User Management
+              </h2>
+              <p class="text-xs text-gray-400 mt-1">Create user logins to allow other people to access your panel.</p>
+            </div>
+            <span class="shrink-0 text-[10px] bg-amber-500/15 text-amber-300 px-2.5 py-1 rounded-full border border-amber-500/30 font-bold uppercase tracking-wide">MASTER ADMIN</span>
+          </div>
+
+          <!-- Create User Form -->
+          <div class="bg-gray-950/80 p-3.5 rounded-xl border border-gray-800 space-y-3">
+            <div class="text-xs font-semibold text-gray-300 flex items-center gap-1.5">
+              <span>➕</span> Create New User Credentials
+            </div>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2">
+              <div>
+                <label class="text-[10px] font-semibold uppercase tracking-wider text-gray-500 block mb-1">Username</label>
+                <input type="text" id="newMemberUser" placeholder="e.g. rahul99" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-gray-200 focus:outline-none focus:border-amber-500">
+              </div>
+              <div>
+                <label class="text-[10px] font-semibold uppercase tracking-wider text-gray-500 block mb-1">Password</label>
+                <input type="text" id="newMemberPass" placeholder="e.g. secret123" class="w-full bg-gray-900 border border-gray-700 rounded-lg px-3 py-1.5 text-xs text-gray-200 focus:outline-none focus:border-amber-500">
+              </div>
+            </div>
+            <button onclick="createNewMember()" class="w-full bg-gradient-to-r from-amber-600 via-orange-600 to-amber-600 hover:from-amber-500 hover:to-orange-500 text-white font-semibold py-2 rounded-lg text-xs shadow-md shadow-amber-600/25 transition flex items-center justify-center gap-1.5">
+              <span>👤</span> Add User Access
+            </button>
+            <div id="createUserStatus" class="text-[11px] text-center min-h-[14px]"></div>
+          </div>
+
+          <!-- List of Created Users -->
+          <div class="space-y-2">
+            <div class="flex items-center justify-between text-xs text-gray-400 font-medium">
+              <span>Active User Logins (<span id="userCount">0</span>)</span>
+              <button onclick="loadCreatedUsers()" class="text-[11px] text-amber-400 hover:underline">Refresh</button>
+            </div>
+            <div id="usersListContainer" class="space-y-2 max-h-56 overflow-y-auto terminal-scroll pr-1">
+              <div class="text-xs text-gray-500 text-center py-3">Loading users...</div>
+            </div>
+          </div>
+        </div>
+
         <!-- Start BR Matches Card -->
         <div class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-4">
           <div class="flex items-center justify-between">
@@ -224,7 +316,7 @@ HTML_PAGE = """<!DOCTYPE html>
         </div>
 
         <!-- Account Generator Card -->
-        <div class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-3.5">
+        <div id="guestGenCard" class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-3.5">
           <div class="flex items-center justify-between">
             <h2 class="text-md font-bold text-gray-200 flex items-center gap-2">
               <span>👤</span> Guest Generator
@@ -258,7 +350,7 @@ HTML_PAGE = """<!DOCTYPE html>
         </div>
 
         <!-- Quick Add Account (Split UID & Password) -->
-        <div class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-3.5">
+        <div id="addAccountCard" class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-3.5">
           <div class="flex items-center justify-between">
             <h2 class="text-md font-bold text-gray-200 flex items-center gap-2">
               <span>➕</span> Add Account
@@ -317,7 +409,7 @@ HTML_PAGE = """<!DOCTYPE html>
         </div>
 
         <!-- Telegram Alerts Card (Optional) -->
-        <div class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-3">
+        <div id="telegramCard" class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-3">
           <div class="flex items-center justify-between cursor-pointer select-none" onclick="toggleTelegramCard()">
             <h2 class="text-md font-bold text-gray-200 flex items-center gap-2">
               <span>📢</span> Telegram Alerts
@@ -418,7 +510,7 @@ HTML_PAGE = """<!DOCTYPE html>
               <button onclick="validateAccounts()" class="px-2.5 py-1 rounded-lg bg-emerald-950/60 hover:bg-emerald-900 text-emerald-300 border border-emerald-800/40 font-medium transition flex items-center gap-1">
                 <span>🔍</span> Check
               </button>
-              <button onclick="cleanInvalidAccounts()" class="px-2.5 py-1 rounded-lg bg-red-950/60 hover:bg-red-900 text-red-300 border border-red-800/40 font-medium transition flex items-center gap-1">
+              <button id="cleanAccountsBtn" onclick="cleanInvalidAccounts()" class="px-2.5 py-1 rounded-lg bg-red-950/60 hover:bg-red-900 text-red-300 border border-red-800/40 font-medium transition flex items-center gap-1">
                 <span>🧹</span> Clean
               </button>
               <button onclick="copyAllAccounts()" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 font-medium transition flex items-center gap-1">
@@ -445,6 +537,191 @@ HTML_PAGE = """<!DOCTYPE html>
     const statusText = document.getElementById('statusText');
     const statusBadge = document.getElementById('statusBadge');
     const stopBtn = document.getElementById('stopBtn');
+
+    let currentUserRole = 'user';
+    let currentUsername = '';
+    let isMasterAdmin = false;
+
+    function escapeHtml(str) {
+      if (!str) return '';
+      return String(str).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
+    }
+
+    async function checkCurrentUser() {
+      try {
+        const res = await fetch('/api/me');
+        if (!res.ok) {
+          window.location.href = '/login';
+          return;
+        }
+        const data = await res.json();
+        currentUserRole = data.role || 'user';
+        currentUsername = data.username || 'User';
+        isMasterAdmin = Boolean(data.is_admin);
+
+        const badgeContainer = document.getElementById('roleBadgeContainer');
+        if (badgeContainer) {
+          badgeContainer.classList.remove('hidden');
+          if (isMasterAdmin) {
+            badgeContainer.innerHTML = `
+              <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-amber-500/10 border border-amber-500/30 text-amber-300 text-xs font-semibold shadow-sm">
+                <span>👑</span> <span>Master Admin: <b>${escapeHtml(currentUsername)}</b></span>
+              </div>`;
+          } else {
+            badgeContainer.innerHTML = `
+              <div class="flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-blue-500/10 border border-blue-500/30 text-blue-300 text-xs font-semibold shadow-sm">
+                <span>👤</span> <span>Member: <b>${escapeHtml(currentUsername)}</b></span>
+              </div>`;
+          }
+        }
+
+        if (isMasterAdmin) {
+          // Show admin card & load users
+          const uCard = document.getElementById('adminUserManagementCard');
+          if (uCard) uCard.classList.remove('hidden');
+          loadCreatedUsers();
+        } else {
+          // Member Mode: Show banner and hide admin-only modification cards
+          const banner = document.getElementById('regularUserBanner');
+          if (banner) banner.classList.remove('hidden');
+
+          const guestCard = document.getElementById('guestGenCard');
+          if (guestCard) guestCard.classList.add('hidden');
+
+          const addCard = document.getElementById('addAccountCard');
+          if (addCard) addCard.classList.add('hidden');
+
+          const tgCard = document.getElementById('telegramCard');
+          if (tgCard) tgCard.classList.add('hidden');
+
+          const autoLoop = document.getElementById('autoLoopCard');
+          if (autoLoop) autoLoop.classList.add('hidden');
+
+          const cleanBtn = document.getElementById('cleanAccountsBtn');
+          if (cleanBtn) cleanBtn.classList.add('hidden');
+        }
+      } catch (err) {
+        console.error('Failed to check user role:', err);
+      }
+    }
+
+    async function loadCreatedUsers() {
+      if (!isMasterAdmin) return;
+      const listContainer = document.getElementById('usersListContainer');
+      const countEl = document.getElementById('userCount');
+      try {
+        const res = await fetch('/api/admin/users');
+        if (!res.ok) {
+          listContainer.innerHTML = '<p class="text-red-400 text-xs py-2 text-center">Failed to load users.</p>';
+          return;
+        }
+        const data = await res.json();
+        const users = data.users || [];
+        if (countEl) countEl.textContent = users.length;
+
+        if (users.length === 0) {
+          listContainer.innerHTML = '<p class="text-gray-500 text-xs py-3 text-center">No users created yet. Use the form above to add one.</p>';
+          return;
+        }
+
+        listContainer.innerHTML = users.map(u => `
+          <div class="p-2.5 bg-gray-950 rounded-xl border border-gray-800 flex items-center justify-between gap-2 text-xs">
+            <div class="space-y-0.5">
+              <div class="flex items-center gap-2">
+                <span class="font-bold text-gray-200 font-mono">${escapeHtml(u.username)}</span>
+                <span class="text-[10px] bg-blue-500/10 text-blue-400 border border-blue-500/20 px-1.5 py-0.2 rounded font-mono">Member</span>
+              </div>
+              <div class="text-[11px] text-gray-400 font-mono flex items-center gap-1.5">
+                <span>Pass: <code>${escapeHtml(u.password)}</code></span>
+                <span class="text-gray-600">•</span>
+                <span class="text-[10px] text-gray-500">${escapeHtml(u.created_at || '')}</span>
+              </div>
+            </div>
+            <div class="flex items-center gap-1">
+              <button onclick="copyCredentials('${escapeHtml(u.username)}', '${escapeHtml(u.password)}')" class="px-2 py-1 bg-gray-800 hover:bg-gray-700 text-gray-300 rounded-lg text-[11px] transition" title="Copy Login Details">
+                📋 Copy
+              </button>
+              <button onclick="deleteCreatedUser('${escapeHtml(u.username)}')" class="px-2 py-1 bg-red-950/60 hover:bg-red-900 text-red-300 border border-red-800/40 rounded-lg text-[11px] transition" title="Delete User">
+                🗑️
+              </button>
+            </div>
+          </div>
+        `).join('');
+      } catch (err) {
+        listContainer.innerHTML = '<p class="text-red-400 text-xs py-2 text-center">Error loading user list.</p>';
+      }
+    }
+
+    async function createNewMember() {
+      const uInput = document.getElementById('newMemberUser');
+      const pInput = document.getElementById('newMemberPass');
+      const statusEl = document.getElementById('createUserStatus');
+
+      const u = uInput.value.trim();
+      const p = pInput.value.trim();
+
+      if (!u || !p) {
+        statusEl.textContent = '❌ Username and password are required!';
+        statusEl.className = 'text-[11px] text-red-400 text-center';
+        return;
+      }
+
+      statusEl.textContent = 'Creating user...';
+      statusEl.className = 'text-[11px] text-gray-400 text-center';
+
+      try {
+        const res = await fetch('/api/admin/users', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({ username: u, password: p })
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          statusEl.textContent = `✅ User '${u}' created successfully!`;
+          statusEl.className = 'text-[11px] text-emerald-400 text-center';
+          uInput.value = '';
+          pInput.value = '';
+          loadCreatedUsers();
+          setTimeout(() => { statusEl.textContent = ''; }, 4000);
+        } else {
+          statusEl.textContent = '❌ ' + (data.error || 'Failed to create user');
+          statusEl.className = 'text-[11px] text-red-400 text-center';
+        }
+      } catch (err) {
+        statusEl.textContent = '❌ Network error creating user';
+        statusEl.className = 'text-[11px] text-red-400 text-center';
+      }
+    }
+
+    async function deleteCreatedUser(username) {
+      if (!confirm(`Are you sure you want to delete user '${username}'? They will no longer be able to log in.`)) {
+        return;
+      }
+      try {
+        const res = await fetch(`/api/admin/users?username=${encodeURIComponent(username)}`, {
+          method: 'DELETE'
+        });
+        const data = await res.json();
+        if (res.ok && data.success) {
+          loadCreatedUsers();
+        } else {
+          alert('Failed to delete user: ' + (data.error || 'Unknown error'));
+        }
+      } catch (err) {
+        alert('Error deleting user: ' + err.message);
+      }
+    }
+
+    function copyCredentials(u, p) {
+      const loginUrl = window.location.origin + '/login';
+      const text = `Decoded Nikhil Web Panel Login:\nURL: ${loginUrl}\nUsername: ${u}\nPassword: ${p}`;
+      navigator.clipboard.writeText(text).then(() => {
+        alert(`Login details for '${u}' copied to clipboard! You can share this with the user.`);
+      }).catch(() => {
+        prompt('Copy login details:', text);
+      });
+    }
+
 
     let wasRunning = false;
     let autoLoopActive = false;
@@ -607,7 +884,7 @@ HTML_PAGE = """<!DOCTYPE html>
               '<span class="text-[10px] text-emerald-400 bg-emerald-950/60 border border-emerald-800/40 px-1.5 py-0.5 rounded font-mono">✅ Ready</span>' : 
               '<span class="text-[10px] text-red-400 bg-red-950/60 border border-red-800/40 px-1.5 py-0.5 rounded font-mono">⚠️ Incomplete</span>'}
           </div>
-          <button onclick="deleteAccount(${acc.index})" class="text-red-400 hover:text-red-300 text-xs px-2 py-1 rounded hover:bg-red-950/40 transition">Remove</button>
+          ${isMasterAdmin ? `<button onclick="deleteAccount(${acc.index})" class="text-red-400 hover:text-red-300 text-xs px-2 py-1 rounded hover:bg-red-950/40 transition">Remove</button>` : ''}
         </div>
       `).join('');
     }
@@ -922,6 +1199,7 @@ HTML_PAGE = """<!DOCTYPE html>
     }
 
     window.addEventListener('DOMContentLoaded', () => {
+      checkCurrentUser();
       connectSSE();
       fetchAccounts();
       setInterval(checkStatus, 3000);
@@ -959,9 +1237,22 @@ async def status_handler(request):
     return web.json_response({"running": running, "task": task_name})
 
 async def accounts_get_handler(request):
-    return web.json_response(load_saved_accounts())
+    user = get_current_user(request)
+    accounts = load_saved_accounts()
+    if not (user and user.get("is_admin")):
+        masked = []
+        for a in accounts:
+            copy_a = dict(a)
+            uid = copy_a.get("uid", "")
+            region = copy_a.get("region", "IND")
+            copy_a["raw"] = f"{uid}|••••••••||{region}||||||4"
+            masked.append(copy_a)
+        return web.json_response(masked)
+    return web.json_response(accounts)
 
 async def accounts_post_handler(request):
+    if not is_admin_request(request):
+        return web.json_response({"error": "Forbidden: Only Master Admin can add accounts"}, status=403)
     data = await request.json()
     uid = str(data.get("uid", "")).strip()
     pwd = str(data.get("password", "")).strip()
@@ -992,6 +1283,8 @@ async def accounts_post_handler(request):
     return web.json_response({"error": "UID and password required"}, status=400)
 
 async def accounts_delete_handler(request):
+    if not is_admin_request(request):
+        return web.json_response({"error": "Forbidden: Only Master Admin can remove accounts"}, status=403)
     idx = int(request.query.get("index", -1))
     accounts = load_saved_accounts()
     if 1 <= idx <= len(accounts):
@@ -1002,6 +1295,8 @@ async def accounts_delete_handler(request):
     return web.json_response({"success": True})
 
 async def accounts_clean_handler(request):
+    if not is_admin_request(request):
+        return web.json_response({"error": "Forbidden: Only Master Admin can clean accounts"}, status=403)
     accounts = load_saved_accounts()
     valid_accs = [a for a in accounts if a.get("valid")]
     removed = len(accounts) - len(valid_accs)
@@ -1011,6 +1306,8 @@ async def accounts_clean_handler(request):
     return web.json_response({"success": True, "removed": removed, "remaining": len(valid_accs)})
 
 async def telegram_notify_handler(request):
+    if not is_admin_request(request):
+        return web.json_response({"error": "Forbidden: Only Master Admin can send Telegram alerts"}, status=403)
     data = await request.json()
     token = str(data.get("token", "")).strip()
     chat_id = str(data.get("chat_id", "")).strip()
@@ -1072,6 +1369,8 @@ async def run_matches_handler(request):
     return web.json_response({"started": True, "rounds": rounds})
 
 async def run_generate_handler(request):
+    if not is_admin_request(request):
+        return web.json_response({"error": "Forbidden: Only Master Admin can generate accounts"}, status=403)
     global current_process
     if current_process is not None and current_process.returncode is None:
         return web.json_response({"error": "Another task is already running"}, status=400)
@@ -1154,7 +1453,7 @@ async def sse_logs_handler(request):
     return response
 
 
-# --- Authentication Configuration ---
+# --- Authentication & RBAC Configuration ---
 ADMIN_USER = os.environ.get("ADMIN_USER", "")
 ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
 AUTH_SECRET = os.environ.get("AUTH_SECRET", "decoded-nikhil-panel-secret-2026")
@@ -1163,18 +1462,55 @@ def compute_auth_token():
     raw = f"{ADMIN_USER}:{ADMIN_PASSWORD}:{AUTH_SECRET}"
     return hashlib.sha256(raw.encode()).hexdigest()
 
+def create_session_token(username: str, role: str) -> str:
+    ts = str(int(time.time()))
+    payload = f"{username}:{role}:{ts}"
+    sig = hmac.new(AUTH_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
+    return f"{payload}:{sig}"
+
+def verify_session_token(token: str):
+    if not token or ":" not in token:
+        return None
+    parts = token.split(":")
+    if len(parts) != 4:
+        return None
+    u, r, ts, sig = parts
+    payload = f"{u}:{r}:{ts}"
+    expected_sig = hmac.new(AUTH_SECRET.encode(), payload.encode(), hashlib.sha256).hexdigest()
+    if not hmac.compare_digest(sig, expected_sig):
+        return None
+    try:
+        t = int(ts)
+        # 30 days validity
+        if time.time() - t > 86400 * 30:
+            return None
+    except ValueError:
+        return None
+    return {"username": u, "role": r}
+
 def is_auth_enabled():
     return bool(ADMIN_USER or ADMIN_PASSWORD)
 
-def is_request_authenticated(request):
+def get_current_user(request):
     if not is_auth_enabled():
-        return True
-    
+        return {"username": "admin", "role": "admin", "is_admin": True}
+
     # 1. Cookie check
-    token = request.cookies.get("panel_auth")
-    if token and hmac.compare_digest(token, compute_auth_token()):
-        return True
-        
+    token = request.cookies.get("panel_auth", "")
+    if token:
+        info = verify_session_token(token)
+        if info:
+            role = info.get("role", "user")
+            username = info.get("username", "")
+            if role == "admin":
+                return {"username": username, "role": "admin", "is_admin": True}
+            elif role == "user":
+                users = load_panel_users()
+                if any(u.get("username") == username for u in users):
+                    return {"username": username, "role": "user", "is_admin": False}
+        elif hmac.compare_digest(token, compute_auth_token()):
+            return {"username": ADMIN_USER or "admin", "role": "admin", "is_admin": True}
+
     # 2. HTTP Basic Auth fallback
     auth_header = request.headers.get("Authorization", "")
     if auth_header.startswith("Basic "):
@@ -1182,12 +1518,22 @@ def is_request_authenticated(request):
         try:
             decoded = base64.b64decode(auth_header[6:]).decode("utf-8")
             u, p = decoded.split(":", 1)
-            if hmac.compare_digest(u, ADMIN_USER) and hmac.compare_digest(p, ADMIN_PASSWORD):
-                return True
+            if ADMIN_USER and ADMIN_PASSWORD and hmac.compare_digest(u, ADMIN_USER) and hmac.compare_digest(p, ADMIN_PASSWORD):
+                return {"username": u, "role": "admin", "is_admin": True}
+            for usr in load_panel_users():
+                if hmac.compare_digest(usr.get("username", ""), u) and hmac.compare_digest(usr.get("password", ""), p):
+                    return {"username": u, "role": "user", "is_admin": False}
         except Exception:
             pass
-            
-    return False
+
+    return None
+
+def is_request_authenticated(request):
+    return get_current_user(request) is not None
+
+def is_admin_request(request):
+    usr = get_current_user(request)
+    return bool(usr and usr.get("is_admin"))
 
 @web.middleware
 async def auth_middleware(request, handler):
@@ -1281,12 +1627,12 @@ LOGIN_HTML = """<!DOCTYPE html>
 
     <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
       <div class="space-y-1.5">
-        <label class="text-xs font-medium text-gray-300">Admin Username</label>
-        <input type="text" id="username" required placeholder="Enter username" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-4 py-2.5 text-sm text-gray-200 focus:outline-none focus:border-cyan-500 transition">
+        <label class="text-xs font-medium text-gray-300">Username</label>
+        <input type="text" id="username" required placeholder="Admin or Member username" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-4 py-2.5 text-sm text-gray-200 focus:outline-none focus:border-cyan-500 transition">
       </div>
 
       <div class="space-y-1.5">
-        <label class="text-xs font-medium text-gray-300">Admin Password</label>
+        <label class="text-xs font-medium text-gray-300">Password</label>
         <input type="password" id="password" required placeholder="Enter password" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-4 py-2.5 text-sm text-gray-200 focus:outline-none focus:border-cyan-500 transition">
       </div>
 
@@ -1358,18 +1704,28 @@ async def login_api_handler(request):
     p = str(data.get("password", "")).strip()
     
     if not is_auth_enabled():
-        return web.json_response({"ok": True})
+        return web.json_response({"ok": True, "role": "admin", "username": "admin"})
         
     admin_u = os.environ.get("ADMIN_USER", "")
     admin_p = os.environ.get("ADMIN_PASSWORD", "")
     
-    if hmac.compare_digest(u, admin_u) and hmac.compare_digest(p, admin_p):
-        resp = web.json_response({"ok": True})
-        token = compute_auth_token()
+    # 1. Master Admin Authentication (Railway Environment Variables)
+    if admin_u and admin_p and hmac.compare_digest(u, admin_u) and hmac.compare_digest(p, admin_p):
+        resp = web.json_response({"ok": True, "role": "admin", "username": u})
+        token = create_session_token(u, "admin")
         resp.set_cookie("panel_auth", token, max_age=86400*30, httponly=True, samesite="Lax")
         return resp
-    else:
-        return web.json_response({"error": "Invalid username or password"}, status=401)
+
+    # 2. Created Panel Member Authentication
+    users = load_panel_users()
+    for user in users:
+        if hmac.compare_digest(user.get("username", ""), u) and hmac.compare_digest(user.get("password", ""), p):
+            resp = web.json_response({"ok": True, "role": "user", "username": u})
+            token = create_session_token(u, "user")
+            resp.set_cookie("panel_auth", token, max_age=86400*30, httponly=True, samesite="Lax")
+            return resp
+
+    return web.json_response({"error": "Invalid username or password"}, status=401)
 
 async def logout_handler(request):
     resp = web.HTTPFound("/login")
@@ -1377,12 +1733,89 @@ async def logout_handler(request):
     return resp
 
 
+
+async def me_handler(request):
+    user = get_current_user(request)
+    if not user:
+        return web.json_response({"authenticated": False}, status=401)
+    return web.json_response({
+        "authenticated": True,
+        "username": user.get("username"),
+        "role": user.get("role"),
+        "is_admin": user.get("is_admin", False)
+    })
+
+async def admin_users_get_handler(request):
+    if not is_admin_request(request):
+        return web.json_response({"error": "Forbidden: Master Admin privileges required"}, status=403)
+    users = load_panel_users()
+    return web.json_response({
+        "admin_user": ADMIN_USER or "admin",
+        "users": users
+    })
+
+async def admin_users_post_handler(request):
+    if not is_admin_request(request):
+        return web.json_response({"error": "Forbidden: Master Admin privileges required"}, status=403)
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid JSON format"}, status=400)
+    
+    username = str(data.get("username", "")).strip()
+    password = str(data.get("password", "")).strip()
+    
+    if not username or not password:
+        return web.json_response({"error": "Both username and password are required"}, status=400)
+    if len(username) < 3:
+        return web.json_response({"error": "Username must be at least 3 characters"}, status=400)
+    if len(password) < 4:
+        return web.json_response({"error": "Password must be at least 4 characters"}, status=400)
+    if ADMIN_USER and username.lower() == ADMIN_USER.lower():
+        return web.json_response({"error": "Cannot use master admin username"}, status=400)
+
+    users = load_panel_users()
+    for u in users:
+        if u.get("username", "").lower() == username.lower():
+            return web.json_response({"error": f"Username '{username}' already exists"}, status=400)
+
+    new_user = {
+        "username": username,
+        "password": password,
+        "role": "user",
+        "created_at": time.strftime("%Y-%m-%d %H:%M")
+    }
+    users.append(new_user)
+    save_panel_users(users)
+    return web.json_response({"success": True, "user": new_user})
+
+async def admin_users_delete_handler(request):
+    if not is_admin_request(request):
+        return web.json_response({"error": "Forbidden: Master Admin privileges required"}, status=403)
+    username = str(request.query.get("username", "")).strip()
+    if not username:
+        return web.json_response({"error": "Username is required"}, status=400)
+
+    users = load_panel_users()
+    init_len = len(users)
+    users = [u for u in users if u.get("username") != username]
+    if len(users) == init_len:
+        return web.json_response({"error": "User not found"}, status=404)
+        
+    save_panel_users(users)
+    return web.json_response({"success": True, "message": f"User '{username}' deleted successfully"})
+
 def create_app():
     app = web.Application(middlewares=[auth_middleware])
     app.router.add_get("/", index_handler)
     app.router.add_get("/login", login_page_handler)
     app.router.add_post("/api/login", login_api_handler)
     app.router.add_get("/logout", logout_handler)
+
+    app.router.add_get("/api/me", me_handler)
+    app.router.add_get("/api/admin/users", admin_users_get_handler)
+    app.router.add_post("/api/admin/users", admin_users_post_handler)
+    app.router.add_delete("/api/admin/users", admin_users_delete_handler)
 
     app.router.add_get("/api/status", status_handler)
     app.router.add_get("/api/accounts", accounts_get_handler)
