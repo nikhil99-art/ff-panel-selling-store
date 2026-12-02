@@ -8,6 +8,8 @@ import asyncio
 import os
 import sys
 import json
+import hmac
+import hashlib
 import signal
 from pathlib import Path
 from aiohttp import web
@@ -95,6 +97,9 @@ HTML_PAGE = """<!DOCTYPE html>
         <button onclick="stopProcess()" id="stopBtn" class="hidden px-3 py-1.5 rounded-lg bg-red-600 hover:bg-red-700 text-white text-xs font-semibold shadow transition">
           ⏹ Stop Task
         </button>
+        <a href="/logout" class="px-3 py-1.5 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 text-xs font-semibold shadow transition flex items-center gap-1">
+          <span>🚪</span> Logout
+        </a>
       </div>
     </header>
 
@@ -553,9 +558,178 @@ async def sse_logs_handler(request):
 
     return response
 
+
+# --- Authentication Configuration ---
+ADMIN_USER = os.environ.get("ADMIN_USER", "")
+ADMIN_PASSWORD = os.environ.get("ADMIN_PASSWORD", "")
+AUTH_SECRET = os.environ.get("AUTH_SECRET", "decoded-nikhil-panel-secret-2026")
+
+def compute_auth_token():
+    raw = f"{ADMIN_USER}:{ADMIN_PASSWORD}:{AUTH_SECRET}"
+    return hashlib.sha256(raw.encode()).hexdigest()
+
+def is_auth_enabled():
+    return bool(ADMIN_USER or ADMIN_PASSWORD)
+
+def is_request_authenticated(request):
+    if not is_auth_enabled():
+        return True
+    
+    # 1. Cookie check
+    token = request.cookies.get("panel_auth")
+    if token and hmac.compare_digest(token, compute_auth_token()):
+        return True
+        
+    # 2. HTTP Basic Auth fallback
+    auth_header = request.headers.get("Authorization", "")
+    if auth_header.startswith("Basic "):
+        import base64
+        try:
+            decoded = base64.b64decode(auth_header[6:]).decode("utf-8")
+            u, p = decoded.split(":", 1)
+            if hmac.compare_digest(u, ADMIN_USER) and hmac.compare_digest(p, ADMIN_PASSWORD):
+                return True
+        except Exception:
+            pass
+            
+    return False
+
+@web.middleware
+async def auth_middleware(request, handler):
+    # Public endpoints
+    if request.path in ("/login", "/api/login"):
+        return await handler(request)
+        
+    if not is_request_authenticated(request):
+        if request.path.startswith("/api/"):
+            return web.json_response({"error": "Unauthorized. Please login."}, status=401)
+        raise web.HTTPFound("/login")
+        
+    return await handler(request)
+
+LOGIN_HTML = """<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Login - Decoded Nikhil Panel</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;600;700&family=Inter:wght@400;600;700&display=swap');
+    body { font-family: 'Inter', sans-serif; }
+    .mono { font-family: 'JetBrains Mono', monospace; }
+  </style>
+</head>
+<body class="bg-gray-950 text-gray-100 min-h-screen flex items-center justify-center p-4">
+  <div class="w-full max-w-md bg-gray-900/90 border border-gray-800 rounded-3xl p-6 sm:p-8 shadow-2xl backdrop-blur space-y-6">
+    <div class="text-center space-y-2">
+      <div class="w-14 h-14 rounded-2xl bg-gradient-to-tr from-cyan-500 to-blue-600 flex items-center justify-center mx-auto shadow-lg shadow-cyan-500/30">
+        <span class="text-2xl">⚡</span>
+      </div>
+      <h1 class="text-2xl font-bold bg-gradient-to-r from-cyan-400 via-blue-400 to-indigo-400 bg-clip-text text-transparent">
+        Decoded Nikhil
+      </h1>
+      <p class="text-xs text-gray-400">BR Rank Squad Control - Secure Admin Login</p>
+    </div>
+
+    <form id="loginForm" onsubmit="handleLogin(event)" class="space-y-4">
+      <div class="space-y-1.5">
+        <label class="text-xs font-medium text-gray-300">Admin Username</label>
+        <input type="text" id="username" required placeholder="Enter username" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-4 py-2.5 text-sm text-gray-200 focus:outline-none focus:border-cyan-500 transition">
+      </div>
+
+      <div class="space-y-1.5">
+        <label class="text-xs font-medium text-gray-300">Admin Password</label>
+        <input type="password" id="password" required placeholder="Enter password" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-4 py-2.5 text-sm text-gray-200 focus:outline-none focus:border-cyan-500 transition">
+      </div>
+
+      <div id="loginError" class="hidden text-xs text-red-400 bg-red-950/40 border border-red-800/50 p-2.5 rounded-xl text-center"></div>
+
+      <button type="submit" id="submitBtn" class="w-full bg-gradient-to-r from-cyan-500 via-blue-600 to-indigo-600 hover:from-cyan-400 hover:to-indigo-500 text-white font-semibold py-2.5 rounded-xl shadow-lg shadow-blue-500/25 text-sm transition">
+        🔒 Login to Dashboard
+      </button>
+    </form>
+  </div>
+
+  <script>
+    async function handleLogin(e) {
+      e.preventDefault();
+      const u = document.getElementById('username').value.trim();
+      const p = document.getElementById('password').value;
+      const errBox = document.getElementById('loginError');
+      const btn = document.getElementById('submitBtn');
+      
+      errBox.classList.add('hidden');
+      btn.disabled = true;
+      btn.textContent = 'Verifying...';
+      
+      try {
+        const res = await fetch('/api/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username: u, password: p })
+        });
+        const data = await res.json();
+        if (res.ok && data.ok) {
+          window.location.href = '/';
+        } else {
+          errBox.textContent = data.error || 'Invalid username or password';
+          errBox.classList.remove('hidden');
+        }
+      } catch (err) {
+        errBox.textContent = 'Network or server error';
+        errBox.classList.remove('hidden');
+      } finally {
+        btn.disabled = false;
+        btn.textContent = '🔒 Login to Dashboard';
+      }
+    }
+  </script>
+</body>
+</html>
+"""
+
+async def login_page_handler(request):
+    if is_request_authenticated(request):
+        raise web.HTTPFound("/")
+    return web.Response(text=LOGIN_HTML, content_type="text/html")
+
+async def login_api_handler(request):
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid request format"}, status=400)
+    
+    u = str(data.get("username", "")).strip()
+    p = str(data.get("password", "")).strip()
+    
+    if not is_auth_enabled():
+        return web.json_response({"ok": True})
+        
+    admin_u = os.environ.get("ADMIN_USER", "")
+    admin_p = os.environ.get("ADMIN_PASSWORD", "")
+    
+    if hmac.compare_digest(u, admin_u) and hmac.compare_digest(p, admin_p):
+        resp = web.json_response({"ok": True})
+        token = compute_auth_token()
+        resp.set_cookie("panel_auth", token, max_age=86400*30, httponly=True, samesite="Lax")
+        return resp
+    else:
+        return web.json_response({"error": "Invalid username or password"}, status=401)
+
+async def logout_handler(request):
+    resp = web.HTTPFound("/login")
+    resp.del_cookie("panel_auth")
+    return resp
+
+
 def create_app():
-    app = web.Application()
+    app = web.Application(middlewares=[auth_middleware])
     app.router.add_get("/", index_handler)
+    app.router.add_get("/login", login_page_handler)
+    app.router.add_post("/api/login", login_api_handler)
+    app.router.add_get("/logout", logout_handler)
+
     app.router.add_get("/api/status", status_handler)
     app.router.add_get("/api/accounts", accounts_get_handler)
     app.router.add_post("/api/accounts", accounts_post_handler)
