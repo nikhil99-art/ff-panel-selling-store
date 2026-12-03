@@ -267,7 +267,7 @@ HTML_PAGE = """<!DOCTYPE html>
                 <input type="text" id="newMemberPass" placeholder="jaise: pass123" class="w-full bg-gray-900 border border-gray-700 focus:border-amber-500 rounded-lg px-3 py-2 text-xs text-gray-100 focus:outline-none transition font-mono">
               </div>
             </div>
-            <button onclick="createNewMember()" class="w-full bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-500 text-gray-950 font-bold py-2.5 rounded-xl text-xs shadow-lg shadow-amber-500/25 transition transform active:scale-95 flex items-center justify-center gap-2 cursor-pointer">
+            <button id="btnCreateUser" onclick="createNewMember()" class="w-full bg-gradient-to-r from-amber-500 via-orange-500 to-amber-600 hover:from-amber-400 hover:to-orange-500 disabled:opacity-50 text-gray-950 font-bold py-2.5 rounded-xl text-xs shadow-lg shadow-amber-500/25 transition transform active:scale-95 flex items-center justify-center gap-2 cursor-pointer">
               <span class="text-sm">➕</span>
               <span>Create User &amp; Password / यूजर बनाएं</span>
             </button>
@@ -370,18 +370,33 @@ HTML_PAGE = """<!DOCTYPE html>
             </p>
           </div>
 
-          <div class="grid grid-cols-2 gap-3">
+          <div class="grid grid-cols-3 gap-2 sm:gap-3">
             <div class="space-y-1">
               <label class="text-xs font-medium text-gray-300">Count</label>
-              <input type="number" id="genCount" value="4" min="1" max="20" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3 py-2 text-sm text-gray-200 focus:outline-none focus:border-cyan-500">
+              <input type="number" id="genCount" value="4" min="1" max="20" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-2.5 py-2 text-sm text-gray-200 focus:outline-none focus:border-cyan-500 font-mono">
             </div>
             <div class="space-y-1">
-              <label class="text-xs font-medium text-gray-300">Prefix Name</label>
-              <input type="text" id="genName" value="Guest" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3 py-2 text-sm text-gray-200 focus:outline-none focus:border-cyan-500">
+              <label class="text-xs font-medium text-gray-300">Region</label>
+              <select id="genRegion" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-2 py-2 text-xs text-gray-200 focus:outline-none focus:border-cyan-500 font-semibold">
+                <option value="IND" selected>IND</option>
+                <option value="BD">BD</option>
+                <option value="PK">PK</option>
+                <option value="SG">SG</option>
+                <option value="ID">ID</option>
+                <option value="TH">TH</option>
+                <option value="ME">ME</option>
+                <option value="BR">BR</option>
+                <option value="NA">NA</option>
+                <option value="EUROPE">EU</option>
+              </select>
+            </div>
+            <div class="space-y-1">
+              <label class="text-xs font-medium text-gray-300">Prefix</label>
+              <input type="text" id="genName" value="Guest" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-2.5 py-2 text-sm text-gray-200 focus:outline-none focus:border-cyan-500 font-mono">
             </div>
           </div>
-          <button onclick="generateAccounts()" class="w-full bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 text-white font-semibold py-2.5 rounded-xl shadow-lg shadow-cyan-500/20 text-sm transition">
-            ⚡ Generate Guest Accounts
+          <button id="btnGenGuest" onclick="generateAccounts()" class="w-full bg-gradient-to-r from-cyan-600 to-teal-600 hover:from-cyan-500 hover:to-teal-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-xl shadow-lg shadow-cyan-500/20 text-sm transition flex items-center justify-center gap-2 cursor-pointer">
+            <span>⚡</span> <span>Generate Guest Accounts</span>
           </button>
         </div>
 
@@ -427,7 +442,7 @@ HTML_PAGE = """<!DOCTYPE html>
               </select>
             </div>
 
-            <button onclick="addAccountSplit()" class="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 text-white font-medium py-2 rounded-xl text-xs transition shadow-md shadow-indigo-600/20">
+            <button id="btnAddAccSplit" onclick="addAccountSplit()" class="w-full bg-gradient-to-r from-indigo-600 to-purple-600 hover:from-indigo-500 hover:to-purple-500 disabled:opacity-50 text-white font-medium py-2 rounded-xl text-xs transition shadow-md shadow-indigo-600/20 cursor-pointer flex items-center justify-center gap-1.5">
               💾 Save Account to accs.txt
             </button>
           </div>
@@ -658,13 +673,17 @@ HTML_PAGE = """<!DOCTYPE html>
     }
 
     async function loadCreatedUsers() {
-      if (!isMasterAdmin) return;
       const listContainer = document.getElementById('usersListContainer');
       const countEl = document.getElementById('userCount');
+      if (!listContainer) return;
+
+      listContainer.innerHTML = '<p class="text-amber-400/80 text-xs py-2 text-center flex items-center justify-center gap-2 font-mono"><span>⏳</span> <span>Loading users...</span></p>';
+
       try {
         const res = await fetch('/api/admin/users');
         if (!res.ok) {
-          listContainer.innerHTML = '<p class="text-red-400 text-xs py-2 text-center">Failed to load users.</p>';
+          const errData = await res.json().catch(() => ({}));
+          listContainer.innerHTML = `<p class="text-red-400 text-xs py-2 text-center font-medium">❌ ${escapeHtml(errData.error || 'Failed to load users (Status ' + res.status + ')')}</p>`;
           return;
         }
         const data = await res.json();
@@ -700,7 +719,7 @@ HTML_PAGE = """<!DOCTYPE html>
           </div>
         `).join('');
       } catch (err) {
-        listContainer.innerHTML = '<p class="text-red-400 text-xs py-2 text-center">Error loading user list.</p>';
+        listContainer.innerHTML = '<p class="text-red-400 text-xs py-2 text-center font-medium">❌ Error connecting to server.</p>';
       }
     }
 
@@ -711,6 +730,7 @@ HTML_PAGE = """<!DOCTYPE html>
       const successBox = document.getElementById('createdUserSuccessBox');
       const copyBtn = document.getElementById('copyCreatedUserBtn');
       const successMsg = document.getElementById('successBoxMsg');
+      const btn = document.getElementById('btnCreateUser');
 
       const u = uInput.value.trim();
       const p = pInput.value.trim();
@@ -719,12 +739,13 @@ HTML_PAGE = """<!DOCTYPE html>
 
       if (!u || !p) {
         statusEl.textContent = '❌ Username aur password dono likhna zaroori hai!';
-        statusEl.className = 'text-xs text-red-400 text-center font-medium';
+        statusEl.className = 'text-xs text-red-400 text-center font-medium py-1';
         return;
       }
 
-      statusEl.textContent = 'Creating user... kripya wait karein...';
-      statusEl.className = 'text-xs text-amber-300 text-center font-medium';
+      statusEl.textContent = '⏳ Creating user... kripya wait karein...';
+      statusEl.className = 'text-xs text-amber-300 text-center font-medium py-1';
+      if (btn) btn.disabled = true;
 
       try {
         const res = await fetch('/api/admin/users', {
@@ -735,43 +756,26 @@ HTML_PAGE = """<!DOCTYPE html>
         const data = await res.json();
         if (res.ok && data.success) {
           statusEl.textContent = `✅ User '${u}' successfully ban gaya!`;
-          statusEl.className = 'text-xs text-emerald-400 text-center font-bold';
+          statusEl.className = 'text-xs text-emerald-400 text-center font-bold py-1';
           
           if (successBox && copyBtn && successMsg) {
-            successMsg.textContent = `🎉 User '${u}' ban gaya! Send karne ke liye copy karein:`;
+            successMsg.textContent = `🎉 User '${u}' ban gaya! Login details copy karke share karein.`;
             copyBtn.onclick = () => copyCredentials(u, p);
             successBox.classList.remove('hidden');
           }
 
           uInput.value = '';
           pInput.value = '';
-          loadCreatedUsers();
+          await loadCreatedUsers();
         } else {
-          statusEl.textContent = '❌ ' + (data.error || 'User create nahi ho paya');
-          statusEl.className = 'text-xs text-red-400 text-center font-medium';
+          statusEl.textContent = '❌ ' + (data.error || 'User create nahi ho saka');
+          statusEl.className = 'text-xs text-red-400 text-center font-medium py-1';
         }
       } catch (err) {
-        statusEl.textContent = '❌ Server ya Network error';
-        statusEl.className = 'text-xs text-red-400 text-center font-medium';
-      }
-    }
-
-    async function deleteCreatedUser(username) {
-      if (!confirm(`Kya aap sach me user '${username}' ko delete karna chahte hain? Delete karne ke baad yeh banda login nahi kar payega.`)) {
-        return;
-      }
-      try {
-        const res = await fetch(`/api/admin/users?username=${encodeURIComponent(username)}`, {
-          method: 'DELETE'
-        });
-        const data = await res.json();
-        if (res.ok && data.success) {
-          loadCreatedUsers();
-        } else {
-          alert('Failed to delete user: ' + (data.error || 'Unknown error'));
-        }
-      } catch (err) {
-        alert('Error deleting user: ' + err.message);
+        statusEl.textContent = '❌ Network error: server se connect nahi ho paya.';
+        statusEl.className = 'text-xs text-red-400 text-center font-medium py-1';
+      } finally {
+        if (btn) btn.disabled = false;
       }
     }
 
@@ -805,14 +809,36 @@ HTML_PAGE = """<!DOCTYPE html>
       consoleBox.innerHTML = '<div class="text-gray-500">--- Console cleared ---</div>';
     }
 
+    let sseSource = null;
+    let sseRetryTimer = null;
+
     function connectSSE() {
-      const source = new EventSource('/api/logs/stream');
-      source.onmessage = (e) => {
-        if (e.data) appendLog(e.data);
-      };
-      source.onerror = () => {
-        setTimeout(connectSSE, 3000);
-      };
+      if (sseSource) {
+        try { sseSource.close(); } catch (e) {}
+        sseSource = null;
+      }
+      if (sseRetryTimer) {
+        clearTimeout(sseRetryTimer);
+        sseRetryTimer = null;
+      }
+      try {
+        sseSource = new EventSource('/api/logs/stream');
+        sseSource.onmessage = (e) => {
+          if (e.data) appendLog(e.data);
+        };
+        sseSource.onerror = () => {
+          try { sseSource.close(); } catch (e) {}
+          sseSource = null;
+          if (!sseRetryTimer) {
+            sseRetryTimer = setTimeout(() => {
+              sseRetryTimer = null;
+              connectSSE();
+            }, 5000);
+          }
+        };
+      } catch (err) {
+        console.error('SSE connect error:', err);
+      }
     }
 
     async function checkStatus() {
@@ -979,19 +1005,21 @@ HTML_PAGE = """<!DOCTYPE html>
       const pwdInput = document.getElementById('newAccPwd');
       const regionInput = document.getElementById('newAccRegion');
       const statusEl = document.getElementById('addAccStatus');
+      const btn = document.getElementById('btnAddAccSplit');
 
       const uid = uidInput.value.trim();
       const pwd = pwdInput.value.trim();
-      const region = regionInput.value;
+      const region = regionInput ? regionInput.value : 'IND';
 
       if (!uid || !pwd) {
-        statusEl.textContent = '❌ Please enter both UID and Password!';
-        statusEl.className = 'text-[11px] text-red-400 text-center';
+        statusEl.textContent = '❌ Please enter both UID and Password/Token!';
+        statusEl.className = 'text-xs text-red-400 text-center font-medium py-1';
         return;
       }
 
-      statusEl.textContent = 'Saving account...';
-      statusEl.className = 'text-[11px] text-gray-400 text-center';
+      statusEl.textContent = '⏳ Saving account to accs.txt...';
+      statusEl.className = 'text-xs text-amber-300 text-center font-medium py-1';
+      if (btn) btn.disabled = true;
 
       try {
         const res = await fetch('/api/accounts', {
@@ -1000,20 +1028,22 @@ HTML_PAGE = """<!DOCTYPE html>
           body: JSON.stringify({ uid: uid, password: pwd, region: region })
         });
         const data = await res.json();
-        if (res.ok) {
-          statusEl.textContent = `✅ Account UID ${uid} added successfully!`;
-          statusEl.className = 'text-[11px] text-emerald-400 text-center';
+        if (res.ok && data.success) {
+          statusEl.textContent = `✅ Account UID ${uid} (${region}) saved successfully!`;
+          statusEl.className = 'text-xs text-emerald-400 text-center font-bold py-1';
           uidInput.value = '';
           pwdInput.value = '';
-          fetchAccounts();
-          setTimeout(() => { statusEl.textContent = ''; }, 3000);
+          await fetchAccounts();
+          setTimeout(() => { if (statusEl) statusEl.textContent = ''; }, 5000);
         } else {
-          statusEl.textContent = '❌ ' + (data.error || 'Failed to save');
-          statusEl.className = 'text-[11px] text-red-400 text-center';
+          statusEl.textContent = '❌ ' + (data.error || 'Failed to save account');
+          statusEl.className = 'text-xs text-red-400 text-center font-medium py-1';
         }
       } catch (err) {
-        statusEl.textContent = '❌ Network error';
-        statusEl.className = 'text-[11px] text-red-400 text-center';
+        statusEl.textContent = '❌ Network error while saving account.';
+        statusEl.className = 'text-xs text-red-400 text-center font-medium py-1';
+      } finally {
+        if (btn) btn.disabled = false;
       }
     }
 
@@ -1107,19 +1137,33 @@ HTML_PAGE = """<!DOCTYPE html>
     }
 
     async function generateAccounts() {
-      const count = document.getElementById('genCount').value || 4;
-      const name = document.getElementById('genName').value || 'Guest';
-      appendLog(`[PANEL] Requesting to generate ${count} guest accounts with name '${name}'...`);
+      const count = document.getElementById('genCount') ? document.getElementById('genCount').value || 4 : 4;
+      const name = document.getElementById('genName') ? document.getElementById('genName').value || 'Guest' : 'Guest';
+      const regionEl = document.getElementById('genRegion');
+      const region = regionEl ? regionEl.value : 'IND';
+      const btn = document.getElementById('btnGenGuest');
+
+      appendLog(`[PANEL] Starting generation of ${count} guest accounts (${region}) with prefix '${name}'...`);
+      if (btn) btn.disabled = true;
+
       try {
         const res = await fetch('/api/run/generate', {
           method: 'POST',
           headers: {'Content-Type': 'application/json'},
-          body: JSON.stringify({count: parseInt(count), name: name})
+          body: JSON.stringify({count: parseInt(count), name: name, region: region})
         });
         const data = await res.json();
-        if (!res.ok) alert(data.error || 'Failed to generate accounts');
+        if (!res.ok) {
+          alert('❌ ' + (data.error || 'Failed to generate accounts'));
+        } else {
+          appendLog(`[PANEL] Generator running. Auto-saving newly created accounts to accs.txt...`);
+        }
         checkStatus();
-      } catch (err) {}
+      } catch (err) {
+        alert('❌ Network error starting guest generator.');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
     }
 
     async function stopProcess() {
@@ -1264,15 +1308,17 @@ HTML_PAGE = """<!DOCTYPE html>
       input.focus();
     }
 
-    window.addEventListener('DOMContentLoaded', () => {
-      checkCurrentUser();
-      loadCreatedUsers();
+    window.addEventListener('DOMContentLoaded', async () => {
+      await checkCurrentUser();
+      await loadCreatedUsers();
       if (window.location.hash === '#adminUserManagementCard') {
         setTimeout(focusUserManagement, 300);
       }
       connectSSE();
       fetchAccounts();
       setInterval(checkStatus, 3000);
+      checkStatus();
+      loadAutoLoopSettings();
 
       try {
         const savedGuild = localStorage.getItem('saved_guild_uid');
@@ -1458,23 +1504,28 @@ async def run_generate_handler(request):
 
     data = await request.json()
     count = int(data.get("count", 4))
-    name = str(data.get("name", "Guest")).strip()
+    name = str(data.get("name", "Guest")).strip() or "Guest"
+    region = str(data.get("region", "IND")).strip().upper() or "IND"
 
-    broadcast_log(f"--- Generating {count} Guest Account(s) ---")
+    broadcast_log(f"--- Generating {count} Guest Account(s) ({region}) ---")
 
     cmd = [sys.executable, "-u", str(ROOT / "generate_accounts.py")]
+    gen_env = os.environ.copy()
+    gen_env["PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION"] = "python"
+
     proc = await asyncio.create_subprocess_exec(
         *cmd,
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        cwd=str(ROOT)
+        cwd=str(ROOT),
+        env=gen_env
     )
-    proc._task_name = f"Gen Accounts ({count})"
+    proc._task_name = f"Gen Accounts ({count}x {region})"
     current_process = proc
 
-    # Input: count, then name
-    input_data = f"{count}\n{name}\n".encode()
+    # Input: count, then name, then region
+    input_data = f"{count}\n{name}\n{region}\n".encode()
     if proc.stdin:
         proc.stdin.write(input_data)
         await proc.stdin.drain()
@@ -1524,8 +1575,11 @@ async def sse_logs_handler(request):
             await response.write(f"data: {l}\n\n".encode('utf-8'))
 
         while True:
-            line = await queue.get()
-            await response.write(f"data: {line}\n\n".encode('utf-8'))
+            try:
+                line = await asyncio.wait_for(queue.get(), timeout=15.0)
+                await response.write(f"data: {line}\n\n".encode('utf-8'))
+            except asyncio.TimeoutError:
+                await response.write(b": ping\n\n")
     except (asyncio.CancelledError, ConnectionResetError):
         pass
     finally:
