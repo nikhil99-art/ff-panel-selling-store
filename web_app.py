@@ -26,7 +26,15 @@ log_subscribers = set()
 recent_logs = []
 MAX_RECENT_LOGS = 200
 
+def railway_log(line: str):
+    # Railway shows everything printed to stdout in its Deploy Logs
+    try:
+        print(f"[PANEL {time.strftime('%Y-%m-%d %H:%M:%S')}] {line}", flush=True)
+    except Exception:
+        pass
+
 def broadcast_log(line: str):
+    railway_log(line)
     recent_logs.append(line)
     if len(recent_logs) > MAX_RECENT_LOGS:
         recent_logs.pop(0)
@@ -844,6 +852,7 @@ HTML_PAGE = """<!DOCTYPE html>
       consoleBox.scrollTop = consoleBox.scrollHeight;
       inp.value = '';
       inp.focus();
+      fetch('/api/console/note', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({text: text})}).catch(() => {});
     }
 
     function clearConsole() {
@@ -1525,6 +1534,18 @@ async def accounts_clean_handler(request):
     write_accounts(keep)
     return web.json_response({"success": True, "removed": removed, "remaining": len([a for a in keep if owner_of(a.get("uid",""), owners) == me])})
 
+async def console_note_handler(request):
+    user = get_current_user(request) or {}
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    text = str(data.get("text", "")).strip()[:500]
+    if not text:
+        return web.json_response({"error": "Empty note"}, status=400)
+    railway_log(f"NOTE by {user.get('username', 'unknown')}: {text}")
+    return web.json_response({"success": True})
+
 async def telegram_notify_handler(request):
     if not is_admin_request(request):
         return web.json_response({"error": "Forbidden: Only Master Admin can send Telegram alerts"}, status=403)
@@ -2067,6 +2088,7 @@ def create_app():
     app.router.add_delete("/api/accounts", accounts_delete_handler)
     app.router.add_post("/api/accounts/clean", accounts_clean_handler)
     app.router.add_post("/api/telegram/notify", telegram_notify_handler)
+    app.router.add_post("/api/console/note", console_note_handler)
     app.router.add_post("/api/run/matches", run_matches_handler)
     app.router.add_post("/api/run/generate", run_generate_handler)
     app.router.add_post("/api/run/stop", run_stop_handler)
