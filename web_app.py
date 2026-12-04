@@ -22,8 +22,9 @@ OWNERS_FILE = ROOT / "account_owners.json"
 
 # State management
 current_process = None
-log_subscribers = set()
-recent_logs = []
+log_subscribers = {}  # queue -> username
+recent_logs = []  # (owner, line)
+current_owner = None
 MAX_RECENT_LOGS = 200
 
 def railway_log(line: str):
@@ -33,24 +34,28 @@ def railway_log(line: str):
     except Exception:
         pass
 
-def broadcast_log(line: str):
-    railway_log(line)
-    recent_logs.append(line)
+def broadcast_log(line: str, owner=None):
+    # Each log line belongs to the user who started the task; only they see it
+    owner = owner or current_owner or "system"
+    railway_log(f"({owner}) {line}")
+    recent_logs.append((owner, line))
     if len(recent_logs) > MAX_RECENT_LOGS:
         recent_logs.pop(0)
-    for queue in list(log_subscribers):
+    for queue, uname in list(log_subscribers.items()):
+        if uname != owner:
+            continue
         try:
             queue.put_nowait(line)
         except Exception:
             pass
 
-async def read_stream(stream, prefix=""):
+async def read_stream(stream, prefix="", owner=None):
     while True:
         line = await stream.readline()
         if not line:
             break
         text = line.decode('utf-8', errors='replace').rstrip()
-        broadcast_log(f"{prefix}{text}")
+        broadcast_log(f"{prefix}{text}", owner)
 
 
 def load_panel_users():
@@ -1568,15 +1573,21 @@ async def telegram_notify_handler(request):
     except Exception as e:
         return web.json_response({"error": str(e)}, status=500)
 
+def log_owner_name(request):
+    u = get_current_user(request) or {}
+    return u.get("username") or "admin"
+
 async def run_matches_handler(request):
-    global current_process
+    global current_process, current_owner
     if current_process is not None and current_process.returncode is None:
         return web.json_response({"error": "Another task is already running"}, status=400)
 
     data = await request.json()
     rounds = int(data.get("rounds", 5))
+    owner = log_owner_name(request)
+    current_owner = owner
 
-    broadcast_log(f"--- Starting BR Matches ({rounds} rounds) ---")
+    broadcast_log(f"--- Starting BR Matches ({rounds} rounds) ---", owner)
 
     # Command: run app.py with option '3', match rounds, then '0'
     cmd = [sys.executable, "-u", str(ROOT / "app.py")]
@@ -1596,13 +1607,13 @@ async def run_matches_handler(request):
         proc.stdin.write(input_data)
         await proc.stdin.drain()
 
-    asyncio.create_task(read_stream(proc.stdout, ""))
-    asyncio.create_task(read_stream(proc.stderr, "[ERR] "))
+    asyncio.create_task(read_stream(proc.stdout, "", owner))
+    asyncio.create_task(read_stream(proc.stderr, "[ERR] ", owner))
 
     async def wait_done():
         global current_process
         await proc.wait()
-        broadcast_log(f"--- Match Process Finished (Exit code {proc.returncode}) ---")
+        broadcast_log(f"--- Match Process Finished (Exit code {proc.returncode}) ---", owner)
         if current_process == proc:
             current_process = None
 
@@ -1612,7 +1623,7 @@ async def run_matches_handler(request):
 async def run_generate_handler(request):
     if not is_admin_request(request):
         return web.json_response({"error": "Forbidden: Only Master Admin can generate accounts"}, status=403)
-    global current_process
+    global current_process, current_owner
     if current_process is not None and current_process.returncode is None:
         return web.json_response({"error": "Another task is already running"}, status=400)
 
@@ -1621,7 +1632,9 @@ async def run_generate_handler(request):
     name = str(data.get("name", "Guest")).strip() or "Guest"
     region = str(data.get("region", "IND")).strip().upper() or "IND"
 
-    broadcast_log(f"--- Generating {count} Guest Account(s) ({region}) ---")
+    owner = log_owner_name(request)
+    current_owner = owner
+    broadcast_log(f"--- Generating {count} Guest Account(s) ({region}) ---", owner)
 
     cmd = [sys.executable, "-u", str(ROOT / "generate_accounts.py")]
     gen_env = os.environ.copy()
@@ -1644,13 +1657,13 @@ async def run_generate_handler(request):
         proc.stdin.write(input_data)
         await proc.stdin.drain()
 
-    asyncio.create_task(read_stream(proc.stdout, ""))
-    asyncio.create_task(read_stream(proc.stderr, "[ERR] "))
+    asyncio.create_task(read_stream(proc.stdout, "", owner))
+    asyncio.create_task(read_stream(proc.stderr, "[ERR] ", owner))
 
     async def wait_done():
         global current_process
         await proc.wait()
-        broadcast_log(f"--- Account Generation Finished (Exit code {proc.returncode}) ---")
+        broadcast_log(f"--- Account Generation Finished (Exit code {proc.returncode}) ---", owner)
         if current_process == proc:
             current_process = None
 
@@ -1659,12 +1672,15 @@ async def run_generate_handler(request):
 
 async def run_stop_handler(request):
     global current_process
+    me = log_owner_name(request)
     if current_process and current_process.returncode is None:
+        if not is_admin_request(request) and me != current_owner:
+            return web.json_response({"error": "Ye task kisi aur user ka hai, aap ise stop nahi kar sakte"}, status=403)
         try:
             current_process.terminate()
-            broadcast_log("--- Sent SIGTERM to running process ---")
+            broadcast_log("--- Sent SIGTERM to running process ---", current_owner)
         except Exception as e:
-            broadcast_log(f"[ERR] Failed to terminate: {e}")
+            broadcast_log(f"[ERR] Failed to terminate: {e}", current_owner)
     return web.json_response({"success": True})
 
 async def sse_logs_handler(request):
@@ -1681,11 +1697,14 @@ async def sse_logs_handler(request):
     await response.prepare(request)
 
     queue = asyncio.Queue()
-    log_subscribers.add(queue)
+    me = log_owner_name(request)
+    log_subscribers[queue] = me
 
     try:
-        # Send recent logs
-        for l in recent_logs:
+        # Send recent logs (only this user's own)
+        for o, l in list(recent_logs):
+            if o != me:
+                continue
             await response.write(f"data: {l}\n\n".encode('utf-8'))
 
         while True:
@@ -1697,7 +1716,7 @@ async def sse_logs_handler(request):
     except (asyncio.CancelledError, ConnectionResetError):
         pass
     finally:
-        log_subscribers.discard(queue)
+        log_subscribers.pop(queue, None)
 
     return response
 
