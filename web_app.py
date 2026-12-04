@@ -414,6 +414,27 @@ HTML_PAGE = """<!DOCTYPE html>
           </div>
         </div>
 
+        <!-- Guild Join Card -->
+        <div id="guildJoinCard" class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-3.5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-md font-bold text-gray-200 flex items-center gap-2">
+              <span>🛡️</span> Guild Join
+            </h2>
+            <span class="text-xs bg-violet-500/10 text-violet-400 px-2 py-0.5 rounded border border-violet-500/20 font-semibold">CLAN</span>
+          </div>
+          <p class="text-xs text-gray-400 leading-relaxed">Send manual guild join requests using your saved accounts.</p>
+
+          <div class="space-y-1.5">
+            <label class="text-xs font-medium text-gray-300">Guild ID</label>
+            <input type="number" id="guildIdInput" min="1" step="1" inputmode="numeric" placeholder="Enter Guild ID e.g. 3055876886" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3.5 py-2 text-sm text-gray-200 font-mono focus:outline-none focus:border-violet-500">
+          </div>
+
+          <button id="btnJoinGuild" onclick="joinGuild()" class="w-full bg-gradient-to-r from-violet-600 to-fuchsia-600 hover:from-violet-500 hover:to-fuchsia-500 disabled:opacity-50 text-white font-semibold py-2.5 rounded-xl shadow-lg shadow-violet-500/20 text-sm transition flex items-center justify-center gap-2 cursor-pointer">
+            <span>🛡️</span> <span>Join Guild</span>
+          </button>
+          <div id="guildJoinStatus" class="text-[11px] text-center min-h-[14px]"></div>
+        </div>
+
         <!-- Account Generator Card -->
         <div id="guestGenCard" class="bg-gray-900/80 p-5 rounded-2xl border border-gray-800 space-y-3.5">
           <div class="flex items-center justify-between">
@@ -1197,6 +1218,51 @@ HTML_PAGE = """<!DOCTYPE html>
       });
     }
 
+    async function joinGuild() {
+      const input = document.getElementById('guildIdInput');
+      const statusEl = document.getElementById('guildJoinStatus');
+      const btn = document.getElementById('btnJoinGuild');
+      const guildId = input ? input.value.trim() : '';
+
+      const setJoinStatus = (message, isError = false) => {
+        if (!statusEl) return;
+        statusEl.textContent = message;
+        statusEl.className = `text-[11px] text-center min-h-[14px] ${isError ? 'text-rose-400' : 'text-emerald-400'}`;
+      };
+
+      if (!guildId || !/^[0-9]+$/.test(guildId)) {
+        setJoinStatus('Enter a valid numeric Guild ID first.', true);
+        if (input) input.focus();
+        return;
+      }
+
+      setJoinStatus('Starting guild join...');
+      appendLog(`[PANEL] Requesting Guild Join for Guild ID ${guildId}...`);
+      if (btn) btn.disabled = true;
+
+      try {
+        const res = await fetch('/api/run/guild', {
+          method: 'POST',
+          headers: {'Content-Type': 'application/json'},
+          body: JSON.stringify({guild_id: guildId})
+        });
+        const data = await res.json();
+        if (!res.ok) {
+          setJoinStatus(data.error || 'Failed to start guild join.', true);
+          appendLog('[PANEL] Guild Join Error: ' + (data.error || 'Failed to start guild join.'));
+        } else {
+          setJoinStatus(`Guild join started for ${guildId}. Watch the live console.`);
+          appendLog(`[PANEL] Guild Join running for ${guildId}. Live output below...`);
+        }
+        checkStatus();
+      } catch (err) {
+        setJoinStatus('Network error starting guild join.', true);
+        appendLog('[PANEL] Network error starting guild join.');
+      } finally {
+        if (btn) btn.disabled = false;
+      }
+    }
+
     async function startMatches() {
       const rounds = document.getElementById('matchRounds').value || 5;
       appendLog(`[PANEL] Requesting to launch ${rounds} match(es)...`);
@@ -1619,6 +1685,54 @@ async def run_matches_handler(request):
 
     asyncio.create_task(wait_done())
     return web.json_response({"started": True, "rounds": rounds})
+
+async def run_guild_handler(request):
+    global current_process, current_owner
+    if current_process is not None and current_process.returncode is None:
+        return web.json_response({"error": "Another task is already running"}, status=400)
+
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid request"}, status=400)
+    guild_id = str(data.get("guild_id", "")).strip()
+    if not guild_id.isdigit():
+        return web.json_response({"error": "Guild ID must be numeric"}, status=400)
+
+    owner = log_owner_name(request)
+    current_owner = owner
+    broadcast_log(f"--- Starting Guild Join for Guild ID {guild_id} ---", owner)
+
+    # Command: run app.py with option '2' (Join guild manually), select all
+    # saved accounts, enter the Guild ID, then '0' to exit.
+    cmd = [sys.executable, "-u", str(ROOT / "app.py")]
+    proc = await asyncio.create_subprocess_exec(
+        *cmd,
+        stdin=asyncio.subprocess.PIPE,
+        stdout=asyncio.subprocess.PIPE,
+        stderr=asyncio.subprocess.PIPE,
+        cwd=str(ROOT)
+    )
+    proc._task_name = f"Guild Join ({guild_id})"
+    current_process = proc
+
+    input_data = f"2\nall\n{guild_id}\n0\n".encode()
+    if proc.stdin:
+        proc.stdin.write(input_data)
+        await proc.stdin.drain()
+
+    asyncio.create_task(read_stream(proc.stdout, "", owner))
+    asyncio.create_task(read_stream(proc.stderr, "[ERR] ", owner))
+
+    async def wait_done():
+        global current_process
+        await proc.wait()
+        broadcast_log(f"--- Guild Join Finished (Exit code {proc.returncode}) ---", owner)
+        if current_process == proc:
+            current_process = None
+
+    asyncio.create_task(wait_done())
+    return web.json_response({"started": True, "guild_id": guild_id})
 
 async def run_generate_handler(request):
     if not is_admin_request(request):
@@ -2109,6 +2223,7 @@ def create_app():
     app.router.add_post("/api/telegram/notify", telegram_notify_handler)
     app.router.add_post("/api/console/note", console_note_handler)
     app.router.add_post("/api/run/matches", run_matches_handler)
+    app.router.add_post("/api/run/guild", run_guild_handler)
     app.router.add_post("/api/run/generate", run_generate_handler)
     app.router.add_post("/api/run/stop", run_stop_handler)
     app.router.add_get("/api/logs/stream", sse_logs_handler)
