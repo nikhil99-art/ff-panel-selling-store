@@ -1108,7 +1108,7 @@ HTML_PAGE = """<!DOCTYPE html>
         alert('No accounts to copy.');
         return;
       }
-      const rawText = currentAccountList.map(a => a.raw).join('\n');
+      const rawText = currentAccountList.map(a => a.raw).join(String.fromCharCode(10));
       navigator.clipboard.writeText(rawText).then(() => {
         alert(`Copied ${currentAccountList.length} accounts to clipboard!`);
       }).catch(() => {
@@ -1215,7 +1215,7 @@ HTML_PAGE = """<!DOCTYPE html>
           body: JSON.stringify({
             token: token,
             chat_id: chatId,
-            message: '🚀 <b>Decoded Nikhil Panel Alert Test</b>\nTelegram connection is working perfectly!'
+            message: '🚀 <b>Decoded Nikhil Panel Alert Test</b> - Telegram connection is working perfectly!'
           })
         });
         const data = await res.json();
@@ -1318,7 +1318,7 @@ HTML_PAGE = """<!DOCTYPE html>
       fetchAccounts();
       setInterval(checkStatus, 3000);
       checkStatus();
-      loadAutoLoopSettings();
+      if (typeof loadAutoLoopSettings === 'function') loadAutoLoopSettings();
 
       try {
         const savedGuild = localStorage.getItem('saved_guild_uid');
