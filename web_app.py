@@ -543,45 +543,13 @@ HTML_PAGE = """<!DOCTYPE html>
           </div>
         </div>
 
-        <!-- Guild UID Card -->
-        <div class="bg-gray-900/80 p-5 rounded-2xl border border-purple-500/20 shadow-lg shadow-purple-950/20 space-y-4">
-          <div class="flex items-start justify-between gap-3">
-            <div>
-              <h2 class="text-md font-bold text-gray-100 flex items-center gap-2">
-                <span class="w-8 h-8 rounded-xl bg-purple-500/10 border border-purple-500/20 flex items-center justify-center">🛡️</span>
-                Guild UID
-              </h2>
-              <p class="text-xs text-gray-400 mt-2">Keep a Guild UID handy for manual reference.</p>
-            </div>
-            <span class="shrink-0 text-[10px] bg-purple-500/10 text-purple-300 px-2 py-1 rounded-full border border-purple-500/20 font-semibold">MANUAL ONLY</span>
-          </div>
-          <label for="guildUidInput" class="block text-[11px] font-semibold uppercase tracking-wider text-gray-500">Target Guild UID</label>
-          <div class="relative">
-            <input type="text" id="guildUidInput" inputmode="numeric" autocomplete="off" spellcheck="false" aria-describedby="guildUidHelp guildUidCount" placeholder="e.g. 100023456" class="w-full bg-gray-950 border border-gray-700 rounded-xl px-3.5 py-3 pr-16 text-sm text-gray-100 placeholder:text-gray-600 focus:outline-none focus:border-purple-500 focus:ring-2 focus:ring-purple-500/20 font-mono">
-            <span id="guildUidCount" class="absolute right-3 top-1/2 -translate-y-1/2 text-[10px] text-gray-600 font-mono">0 chars</span>
-          </div>
-          <p id="guildUidHelp" class="text-[11px] text-gray-500">Saved only in this browser on this device. This field does not join or change a guild.</p>
-          <div class="grid grid-cols-3 gap-2">
-            <button onclick="copyGuildUid()" class="bg-gradient-to-r from-purple-600 to-indigo-600 hover:from-purple-500 hover:to-indigo-500 text-white font-semibold py-2.5 rounded-xl text-xs shadow-lg shadow-purple-500/20 transition">
-              📋 Copy
-            </button>
-            <button onclick="saveGuildUid()" class="bg-gray-800 hover:bg-gray-700 border border-gray-700 text-gray-200 font-medium py-2.5 rounded-xl text-xs transition">
-              💾 Save
-            </button>
-            <button onclick="clearGuildUid()" class="bg-gray-950 hover:bg-gray-800 border border-gray-800 text-gray-400 hover:text-gray-200 font-medium py-2.5 rounded-xl text-xs transition">
-              ✕ Clear
-            </button>
-          </div>
-          <div id="guildStatus" role="status" aria-live="polite" class="text-[11px] text-center min-h-[14px] text-gray-400"></div>
-        </div>
-
       </div>
 
       <!-- Right Column: Live Terminal & Accounts -->
       <div class="space-y-6 lg:col-span-2">
         
         <!-- Live Terminal Window -->
-        <div class="bg-gray-950 rounded-2xl border border-gray-800 shadow-2xl overflow-hidden flex flex-col h-[420px]">
+        <div class="bg-gray-950 rounded-2xl border border-gray-800 shadow-2xl overflow-hidden flex flex-col h-[460px]">
           <div class="bg-gray-900 px-4 py-2.5 border-b border-gray-800 flex items-center justify-between">
             <div class="flex items-center space-x-2">
               <span class="w-3 h-3 rounded-full bg-red-500/80"></span>
@@ -596,6 +564,10 @@ HTML_PAGE = """<!DOCTYPE html>
           <div id="consoleOutput" class="flex-1 p-4 overflow-y-auto terminal-scroll mono text-xs leading-relaxed space-y-1 text-emerald-400 bg-gray-950 select-text">
             <div class="text-gray-500">--- Live Terminal Output Ready ---</div>
           </div>
+          <form onsubmit="event.preventDefault(); addConsoleNote();" class="border-t border-gray-800 bg-gray-900 p-2 flex gap-2">
+            <input type="text" id="consoleNoteInput" autocomplete="off" placeholder="Logs mein kuch likho..." class="flex-1 min-w-0 bg-gray-950 border border-gray-700 rounded-lg px-3 py-2 text-xs text-gray-100 placeholder:text-gray-600 mono focus:outline-none focus:border-emerald-500">
+            <button type="submit" class="shrink-0 bg-emerald-600 hover:bg-emerald-500 text-white text-xs font-semibold px-3 py-2 rounded-lg transition">Send</button>
+          </form>
         </div>
 
                 <!-- Saved Accounts List -->
@@ -857,6 +829,21 @@ HTML_PAGE = """<!DOCTYPE html>
       el.textContent = line;
       consoleBox.appendChild(el);
       consoleBox.scrollTop = consoleBox.scrollHeight;
+    }
+
+    function addConsoleNote() {
+      const inp = document.getElementById('consoleNoteInput');
+      if (!inp) return;
+      const text = inp.value.trim();
+      if (!text) return;
+      const t = new Date().toLocaleTimeString();
+      const el = document.createElement('div');
+      el.className = 'text-sky-300';
+      el.textContent = `[${t}] ${currentUsername || 'You'}: ${text}`;
+      consoleBox.appendChild(el);
+      consoleBox.scrollTop = consoleBox.scrollHeight;
+      inp.value = '';
+      inp.focus();
     }
 
     function clearConsole() {
@@ -1399,17 +1386,6 @@ HTML_PAGE = """<!DOCTYPE html>
       setInterval(checkStatus, 3000);
       checkStatus();
       if (typeof loadAutoLoopSettings === 'function') loadAutoLoopSettings();
-
-      try {
-        const savedGuild = localStorage.getItem('saved_guild_uid');
-        const inp = document.getElementById('guildUidInput');
-        if (savedGuild && inp) inp.value = savedGuild;
-      } catch (e) {}
-      const guildInput = document.getElementById('guildUidInput');
-      if (guildInput) {
-        guildInput.addEventListener('input', updateGuildUidCount);
-        updateGuildUidCount();
-      }
 
       const tgToken = localStorage.getItem('tg_bot_token');
       const tgChat = localStorage.getItem('tg_chat_id');
