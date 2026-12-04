@@ -13,6 +13,8 @@ import hmac
 import hashlib
 import signal
 from pathlib import Path
+import aiohttp
+import shutil
 from aiohttp import web
 
 ROOT = Path(__file__).resolve().parent
@@ -25,6 +27,9 @@ current_process = None
 log_subscribers = {}  # queue -> username
 recent_logs = []  # (owner, line)
 current_owner = None
+user_processes = {}  # owner key -> running process (one per user)
+RUNS_DIR = Path(os.environ.get('PANEL_RUNS_DIR', '/tmp/panel_runs'))
+MAX_PARALLEL = int(os.environ.get('MAX_PARALLEL_TASKS', '6') or 6)
 MAX_RECENT_LOGS = 200
 
 def railway_log(line: str):
@@ -241,7 +246,7 @@ HTML_PAGE = """<!DOCTYPE html>
           <span>Telegram</span>
         </a>
         <div id="roleBadgeContainer" class="hidden"></div>
-        <button id="navCreateUserBtn" onclick="focusUserManagement()" class="flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-500/25 via-orange-500/25 to-amber-600/25 border-2 border-amber-500/60 text-amber-300 text-xs font-bold hover:from-amber-500/40 hover:to-orange-500/40 transition shadow-md shadow-amber-500/20 cursor-pointer animate-pulse">
+        <button id="navCreateUserBtn" onclick="focusUserManagement()" class="hidden flex items-center gap-1.5 px-3.5 py-1.5 rounded-full bg-gradient-to-r from-amber-500/25 via-orange-500/25 to-amber-600/25 border-2 border-amber-500/60 text-amber-300 text-xs font-bold hover:from-amber-500/40 hover:to-orange-500/40 transition shadow-md shadow-amber-500/20 cursor-pointer animate-pulse">
           <span>👑</span> <span>Create User (यूजर बनाएं)</span>
         </button>
         <div id="statusBadge" class="flex items-center space-x-2 px-3 py-1.5 rounded-full bg-emerald-500/10 border border-emerald-500/30 text-emerald-400 text-xs font-semibold">
@@ -1495,8 +1500,10 @@ async def index_handler(request):
     return resp
 
 async def status_handler(request):
-    running = current_process is not None and current_process.returncode is None
-    task_name = getattr(current_process, "_task_name", "Running") if running else "Idle"
+    me = log_owner_name(request)
+    proc = user_processes.get(me)
+    running = proc is not None and proc.returncode is None
+    task_name = getattr(proc, "_task_name", "Running") if running else "Idle"
     return web.json_response({"running": running, "task": task_name})
 
 async def accounts_get_handler(request):
@@ -1640,51 +1647,132 @@ async def telegram_notify_handler(request):
         return web.json_response({"error": str(e)}, status=500)
 
 def log_owner_name(request):
+    # Role-prefixed so a member can never share a log/process slot with the Master Admin
     u = get_current_user(request) or {}
-    return u.get("username") or "admin"
+    if u.get("is_admin"):
+        return "admin:" + (u.get("username") or "admin")
+    return "user:" + (u.get("username") or "unknown")
 
-async def run_matches_handler(request):
-    global current_process, current_owner
-    if current_process is not None and current_process.returncode is None:
-        return web.json_response({"error": "Another task is already running"}, status=400)
+def running_count():
+    return sum(1 for p in user_processes.values() if p is not None and p.returncode is None)
 
-    data = await request.json()
-    rounds = int(data.get("rounds", 5))
-    owner = log_owner_name(request)
-    current_owner = owner
+def busy_error(owner):
+    proc = user_processes.get(owner)
+    if proc is not None and proc.returncode is None:
+        return web.json_response({"error": "Aapka ek task pehle se chal raha hai. Pehle Stop Task dabao."}, status=400)
+    if running_count() >= MAX_PARALLEL:
+        return web.json_response({"error": f"Server pe abhi {MAX_PARALLEL} tasks chal rahe hain, thodi der baad try karo."}, status=429)
+    return None
 
-    broadcast_log(f"--- Starting BR Matches ({rounds} rounds) ---", owner)
+def prepare_user_run_dir(owner, account_lines):
+    # Private working folder per user: own accs.txt, everything else linked from the repo
+    safe = "".join(c if c.isalnum() or c in "-_" else "_" for c in owner)
+    d = RUNS_DIR / safe
+    d.mkdir(parents=True, exist_ok=True)
+    for item in ROOT.iterdir():
+        if item.name in ("accs.txt", "app.py", "panel_users.json", "account_owners.json", ".git", "__pycache__"):
+            continue
+        target = d / item.name
+        if target.is_symlink() or target.exists():
+            continue
+        try:
+            target.symlink_to(item)
+        except Exception:
+            pass
+    shutil.copy2(ROOT / "app.py", d / "app.py")
+    with open(d / "accs.txt", "w", encoding="utf-8") as f:
+        for line in account_lines:
+            f.write(line + "\n")
+    return d
 
-    # Command: run app.py with option '3', match rounds, then '0'
-    cmd = [sys.executable, "-u", str(ROOT / "app.py")]
+def merge_back_accounts(run_dir, uids):
+    # Bring back any refreshed tokens the tool wrote for this user's accounts
+    try:
+        updated = {}
+        with open(run_dir / "accs.txt", "r", encoding="utf-8", errors="ignore") as f:
+            for line in f:
+                line = line.strip()
+                uid = line.split("|")[0].strip() if line else ""
+                if uid in uids:
+                    updated[uid] = line
+        if not updated or not ACCS_FILE.exists():
+            return
+        with open(ACCS_FILE, "r", encoding="utf-8", errors="ignore") as f:
+            lines = f.read().splitlines()
+        out = []
+        for line in lines:
+            uid = line.split("|")[0].strip() if line.strip() else ""
+            out.append(updated.get(uid, line))
+        with open(ACCS_FILE, "w", encoding="utf-8") as f:
+            f.write("\n".join(out) + "\n")
+    except Exception as e:
+        print(f"merge_back_accounts error: {e}", flush=True)
+
+async def launch_user_process(owner, task_name, cmd, input_data, cwd, finish_label, env=None, on_done=None):
     proc = await asyncio.create_subprocess_exec(
         *cmd,
         stdin=asyncio.subprocess.PIPE,
         stdout=asyncio.subprocess.PIPE,
         stderr=asyncio.subprocess.PIPE,
-        cwd=str(ROOT)
+        cwd=str(cwd),
+        env=env,
     )
-    proc._task_name = f"BR Matches ({rounds})"
-    current_process = proc
-
-    # Provide menu inputs: choice 3 -> rounds -> 0
-    input_data = f"3\n{rounds}\n0\n".encode()
+    proc._task_name = task_name
+    proc._owner = owner
+    user_processes[owner] = proc
     if proc.stdin:
         proc.stdin.write(input_data)
         await proc.stdin.drain()
-
     asyncio.create_task(read_stream(proc.stdout, "", owner))
     asyncio.create_task(read_stream(proc.stderr, "[ERR] ", owner))
 
     async def wait_done():
-        global current_process
         await proc.wait()
-        broadcast_log(f"--- Match Process Finished (Exit code {proc.returncode}) ---", owner)
-        if current_process == proc:
-            current_process = None
+        broadcast_log(f"--- {finish_label} (Exit code {proc.returncode}) ---", owner)
+        if on_done:
+            try:
+                on_done()
+            except Exception as e:
+                print(f"on_done error: {e}", flush=True)
+        if user_processes.get(owner) is proc:
+            user_processes.pop(owner, None)
 
     asyncio.create_task(wait_done())
-    return web.json_response({"started": True, "rounds": rounds})
+    return proc
+
+async def run_matches_handler(request):
+    user = get_current_user(request)
+    if not user:
+        return web.json_response({"error": "Unauthorized"}, status=401)
+    owner = log_owner_name(request)
+    err = busy_error(owner)
+    if err:
+        return err
+    try:
+        data = await request.json()
+    except Exception:
+        data = {}
+    try:
+        rounds = max(1, int(data.get("rounds", 5)))
+    except Exception:
+        rounds = 5
+
+    mine = [a for a in accounts_for_user(user) if a.get("valid")]
+    if not mine:
+        return web.json_response({"error": "Aapke paas koi saved account nahi hai. Pehle apne accounts add karo."}, status=400)
+
+    lines = [a["raw"] for a in mine]
+    uids = {a.get("uid", "") for a in mine}
+    run_dir = prepare_user_run_dir(owner, lines)
+    broadcast_log(f"--- Starting BR Matches ({rounds} rounds, {len(mine)} accounts) ---", owner)
+    await launch_user_process(
+        owner, f"BR Matches ({rounds})",
+        [sys.executable, "-u", str(run_dir / "app.py")],
+        f"3\n{rounds}\n0\n".encode(), run_dir,
+        "Match Process Finished",
+        on_done=lambda: merge_back_accounts(run_dir, uids),
+    )
+    return web.json_response({"started": True, "rounds": rounds, "accounts": len(mine)})
 
 async def run_guild_handler(request):
     global current_process, current_owner
@@ -1737,64 +1825,36 @@ async def run_guild_handler(request):
 async def run_generate_handler(request):
     if not is_admin_request(request):
         return web.json_response({"error": "Forbidden: Only Master Admin can generate accounts"}, status=403)
-    global current_process, current_owner
-    if current_process is not None and current_process.returncode is None:
-        return web.json_response({"error": "Another task is already running"}, status=400)
-
+    owner = log_owner_name(request)
+    err = busy_error(owner)
+    if err:
+        return err
     data = await request.json()
     count = int(data.get("count", 4))
     name = str(data.get("name", "Guest")).strip() or "Guest"
     region = str(data.get("region", "IND")).strip().upper() or "IND"
 
-    owner = log_owner_name(request)
-    current_owner = owner
     broadcast_log(f"--- Generating {count} Guest Account(s) ({region}) ---", owner)
-
-    cmd = [sys.executable, "-u", str(ROOT / "generate_accounts.py")]
     gen_env = os.environ.copy()
     gen_env["PROTOCOL_BUFFERS_PYTHON_IMPLEMENTATION"] = "python"
-
-    proc = await asyncio.create_subprocess_exec(
-        *cmd,
-        stdin=asyncio.subprocess.PIPE,
-        stdout=asyncio.subprocess.PIPE,
-        stderr=asyncio.subprocess.PIPE,
-        cwd=str(ROOT),
-        env=gen_env
+    await launch_user_process(
+        owner, f"Gen Accounts ({count}x {region})",
+        [sys.executable, "-u", str(ROOT / "generate_accounts.py")],
+        f"{count}\n{name}\n{region}\n".encode(), ROOT,
+        "Account Generation Finished", env=gen_env,
     )
-    proc._task_name = f"Gen Accounts ({count}x {region})"
-    current_process = proc
-
-    # Input: count, then name, then region
-    input_data = f"{count}\n{name}\n{region}\n".encode()
-    if proc.stdin:
-        proc.stdin.write(input_data)
-        await proc.stdin.drain()
-
-    asyncio.create_task(read_stream(proc.stdout, "", owner))
-    asyncio.create_task(read_stream(proc.stderr, "[ERR] ", owner))
-
-    async def wait_done():
-        global current_process
-        await proc.wait()
-        broadcast_log(f"--- Account Generation Finished (Exit code {proc.returncode}) ---", owner)
-        if current_process == proc:
-            current_process = None
-
-    asyncio.create_task(wait_done())
     return web.json_response({"started": True, "count": count})
 
 async def run_stop_handler(request):
-    global current_process
     me = log_owner_name(request)
-    if current_process and current_process.returncode is None:
-        if not is_admin_request(request) and me != current_owner:
-            return web.json_response({"error": "Ye task kisi aur user ka hai, aap ise stop nahi kar sakte"}, status=403)
-        try:
-            current_process.terminate()
-            broadcast_log("--- Sent SIGTERM to running process ---", current_owner)
-        except Exception as e:
-            broadcast_log(f"[ERR] Failed to terminate: {e}", current_owner)
+    proc = user_processes.get(me)
+    if proc is None or proc.returncode is not None:
+        return web.json_response({"success": True, "message": "Aapka koi task nahi chal raha"})
+    try:
+        proc.terminate()
+        broadcast_log("--- Sent SIGTERM to running process ---", me)
+    except Exception as e:
+        broadcast_log(f"[ERR] Failed to terminate: {e}", me)
     return web.json_response({"success": True})
 
 async def sse_logs_handler(request):
