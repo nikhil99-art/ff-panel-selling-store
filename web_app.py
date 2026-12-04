@@ -18,6 +18,7 @@ from aiohttp import web
 ROOT = Path(__file__).resolve().parent
 ACCS_FILE = ROOT / "accs.txt"
 USERS_FILE = ROOT / "panel_users.json"
+OWNERS_FILE = ROOT / "account_owners.json"
 
 # State management
 current_process = None
@@ -88,6 +89,55 @@ def load_saved_accounts():
                 "valid": is_valid
             })
     return results
+
+def load_owners():
+    try:
+        with open(OWNERS_FILE, "r", encoding="utf-8") as f:
+            data = json.load(f)
+            return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+def save_owners(owners):
+    try:
+        with open(OWNERS_FILE, "w", encoding="utf-8") as f:
+            json.dump(owners, f, indent=2)
+    except Exception as e:
+        print(f"Error saving owners file: {e}")
+
+def admin_owner_name():
+    return ADMIN_USER or "admin"
+
+def owner_of(uid, owners):
+    # Accounts without an owner (old ones / generator) belong to the Master Admin
+    return owners.get(uid) or admin_owner_name()
+
+def accounts_for_user(user):
+    accounts = load_saved_accounts()
+    owners = load_owners()
+    me = user.get("username") if user else ""
+    if user and user.get("is_admin"):
+        me = admin_owner_name()
+    mine = []
+    for a in accounts:
+        o = owner_of(a.get("uid", ""), owners)
+        if o == me:
+            a = dict(a); a["owner"] = o
+            mine.append(a)
+    return mine
+
+def write_accounts(accounts):
+    with open(ACCS_FILE, "w", encoding="utf-8") as f:
+        for acc in accounts:
+            f.write(acc["raw"] + "\n")
+
+def set_owner(line, user):
+    uid = line.split("|")[0].strip()
+    if not uid:
+        return
+    owners = load_owners()
+    owners[uid] = admin_owner_name() if user.get("is_admin") else user.get("username")
+    save_owners(owners)
 
 # HTML Dashboard Page
 HTML_PAGE = """<!DOCTYPE html>
@@ -647,8 +697,8 @@ HTML_PAGE = """<!DOCTYPE html>
           const guestCard = document.getElementById('guestGenCard');
           if (guestCard) guestCard.classList.add('hidden');
 
-          const addCard = document.getElementById('addAccountCard');
-          if (addCard) addCard.classList.add('hidden');
+          const delAllM = document.getElementById('deleteAllAccountsBtn');
+          if (delAllM) delAllM.classList.remove('hidden');
 
           const tgCard = document.getElementById('telegramCard');
           if (tgCard) tgCard.classList.add('hidden');
@@ -656,8 +706,6 @@ HTML_PAGE = """<!DOCTYPE html>
           const autoLoop = document.getElementById('autoLoopCard');
           if (autoLoop) autoLoop.classList.add('hidden');
 
-          const cleanBtn = document.getElementById('cleanAccountsBtn');
-          if (cleanBtn) cleanBtn.classList.add('hidden');
         }
       } catch (err) {
         console.error('Failed to check user role:', err);
@@ -969,7 +1017,7 @@ HTML_PAGE = """<!DOCTYPE html>
     function renderAccountsTable(list) {
       const container = document.getElementById('accountsTable');
       if (!list || list.length === 0) {
-        container.innerHTML = '<p class="text-gray-500 py-4 text-center">No accounts found in accs.txt.</p>';
+        container.innerHTML = '<p class="text-gray-500 py-4 text-center">No accounts added by you yet.</p>';
         return;
       }
       container.innerHTML = list.map(acc => `
@@ -982,7 +1030,7 @@ HTML_PAGE = """<!DOCTYPE html>
               '<span class="text-[10px] text-emerald-400 bg-emerald-950/60 border border-emerald-800/40 px-1.5 py-0.5 rounded font-mono">✅ Ready</span>' : 
               '<span class="text-[10px] text-red-400 bg-red-950/60 border border-red-800/40 px-1.5 py-0.5 rounded font-mono">⚠️ Incomplete</span>'}
           </div>
-          ${isMasterAdmin ? `<button onclick="deleteAccount('${acc.uid}', ${acc.index})" class="shrink-0 flex items-center gap-1 text-red-300 hover:text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-red-950/50 hover:bg-red-600 border border-red-800/50 transition" title="Delete this account">🗑️ Delete</button>` : ''}
+          ${true ? `<button onclick="deleteAccount('${acc.uid}', ${acc.index})" class="shrink-0 flex items-center gap-1 text-red-300 hover:text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-red-950/50 hover:bg-red-600 border border-red-800/50 transition" title="Delete this account">🗑️ Delete</button>` : ''}
         </div>
       `).join('');
     }
@@ -1397,37 +1445,41 @@ async def status_handler(request):
 
 async def accounts_get_handler(request):
     user = get_current_user(request)
-    accounts = load_saved_accounts()
-    if not (user and user.get("is_admin")):
-        masked = []
-        for a in accounts:
-            copy_a = dict(a)
-            uid = copy_a.get("uid", "")
-            region = copy_a.get("region", "IND")
-            copy_a["raw"] = f"{uid}|••••••••||{region}||||||4"
-            masked.append(copy_a)
-        return web.json_response(masked)
-    return web.json_response(accounts)
+    return web.json_response(accounts_for_user(user))
 
 async def accounts_post_handler(request):
-    if not is_admin_request(request):
-        return web.json_response({"error": "Forbidden: Only Master Admin can add accounts"}, status=403)
-    data = await request.json()
+    user = get_current_user(request)
+    if not user:
+        return web.json_response({"error": "Unauthorized"}, status=401)
+    try:
+        data = await request.json()
+    except Exception:
+        return web.json_response({"error": "Invalid request"}, status=400)
     uid = str(data.get("uid", "")).strip()
     pwd = str(data.get("password", "")).strip()
     region = str(data.get("region", "IND")).strip() or "IND"
     raw_line = str(data.get("line", "")).strip()
     bulk = str(data.get("bulk", "")).strip()
+    owners = load_owners()
+    me = admin_owner_name() if user.get("is_admin") else user.get("username")
+
+    def taken_by_other(line):
+        u = line.split("|")[0].strip()
+        return u in owners and owners[u] != me
 
     if bulk:
         lines_added = 0
+        skipped = 0
         with open(ACCS_FILE, "a", encoding="utf-8") as f:
             for l in bulk.splitlines():
                 l = l.strip()
                 if l and not l.startswith("#"):
+                    if taken_by_other(l):
+                        skipped += 1; continue
                     f.write(l + "\n")
+                    set_owner(l, user)
                     lines_added += 1
-        return web.json_response({"success": True, "count": lines_added})
+        return web.json_response({"success": True, "count": lines_added, "skipped": skipped})
 
     line_to_write = ""
     if uid and pwd:
@@ -1436,19 +1488,33 @@ async def accounts_post_handler(request):
         line_to_write = raw_line
 
     if line_to_write:
+        if taken_by_other(line_to_write):
+            return web.json_response({"error": "This UID is already added by another user"}, status=409)
         with open(ACCS_FILE, "a", encoding="utf-8") as f:
             f.write(line_to_write + "\n")
-        return web.json_response({"success": True, "added": line_to_write})
+        set_owner(line_to_write, user)
+        return web.json_response({"success": True, "added": line_to_write.split("|")[0]})
     return web.json_response({"error": "UID and password required"}, status=400)
 
 async def accounts_delete_handler(request):
-    if not is_admin_request(request):
-        return web.json_response({"error": "Forbidden: Only Master Admin can remove accounts"}, status=403)
+    user = get_current_user(request)
+    if not user:
+        return web.json_response({"error": "Unauthorized"}, status=401)
     accounts = load_saved_accounts()
+    owners = load_owners()
+    me = admin_owner_name() if user.get("is_admin") else user.get("username")
+    is_mine = lambda a: owner_of(a.get("uid", ""), owners) == me
+
     if request.query.get("all") == "1":
-        with open(ACCS_FILE, "w", encoding="utf-8") as f:
-            f.write("")
-        return web.json_response({"success": True, "removed": len(accounts)})
+        keep = [a for a in accounts if not is_mine(a)]
+        removed = len(accounts) - len(keep)
+        write_accounts(keep)
+        for a in accounts:
+            if is_mine(a):
+                owners.pop(a.get("uid", ""), None)
+        save_owners(owners)
+        return web.json_response({"success": True, "removed": removed})
+
     uid = str(request.query.get("uid", "")).strip()
     try:
         idx = int(request.query.get("index", -1))
@@ -1456,30 +1522,32 @@ async def accounts_delete_handler(request):
         idx = -1
     target = None
     for i, acc in enumerate(accounts):
+        if not is_mine(acc):
+            continue
         if uid and acc.get("uid") == uid and (idx < 0 or acc.get("index") == idx):
             target = i; break
     if target is None and uid:
-        target = next((i for i, a in enumerate(accounts) if a.get("uid") == uid), None)
-    if target is None and not uid:
-        target = next((i for i, a in enumerate(accounts) if a.get("index") == idx), None)
+        target = next((i for i, a in enumerate(accounts) if a.get("uid") == uid and is_mine(a)), None)
     if target is None:
-        return web.json_response({"success": False, "removed": False, "error": "Account not found"}, status=404)
+        return web.json_response({"success": False, "removed": False, "error": "Account not found in your list"}, status=404)
     removed = accounts.pop(target)
-    with open(ACCS_FILE, "w", encoding="utf-8") as f:
-        for acc in accounts:
-            f.write(acc["raw"] + "\n")
+    write_accounts(accounts)
+    if not any(a.get("uid") == removed.get("uid") for a in accounts):
+        owners.pop(removed.get("uid", ""), None)
+        save_owners(owners)
     return web.json_response({"success": True, "removed": True, "uid": removed.get("uid")})
 
 async def accounts_clean_handler(request):
-    if not is_admin_request(request):
-        return web.json_response({"error": "Forbidden: Only Master Admin can clean accounts"}, status=403)
+    user = get_current_user(request)
+    if not user:
+        return web.json_response({"error": "Unauthorized"}, status=401)
     accounts = load_saved_accounts()
-    valid_accs = [a for a in accounts if a.get("valid")]
-    removed = len(accounts) - len(valid_accs)
-    with open(ACCS_FILE, "w", encoding="utf-8") as f:
-        for acc in valid_accs:
-            f.write(acc["raw"] + "\n")
-    return web.json_response({"success": True, "removed": removed, "remaining": len(valid_accs)})
+    owners = load_owners()
+    me = admin_owner_name() if user.get("is_admin") else user.get("username")
+    keep = [a for a in accounts if a.get("valid") or owner_of(a.get("uid", ""), owners) != me]
+    removed = len(accounts) - len(keep)
+    write_accounts(keep)
+    return web.json_response({"success": True, "removed": removed, "remaining": len([a for a in keep if owner_of(a.get("uid",""), owners) == me])})
 
 async def telegram_notify_handler(request):
     if not is_admin_request(request):
