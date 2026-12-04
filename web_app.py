@@ -564,6 +564,9 @@ HTML_PAGE = """<!DOCTYPE html>
               <button id="cleanAccountsBtn" onclick="cleanInvalidAccounts()" class="px-2.5 py-1 rounded-lg bg-red-950/60 hover:bg-red-900 text-red-300 border border-red-800/40 font-medium transition flex items-center gap-1">
                 <span>🧹</span> Clean
               </button>
+              <button id="deleteAllAccountsBtn" onclick="deleteAllAccounts()" class="hidden px-2.5 py-1 rounded-lg bg-red-950/60 hover:bg-red-700 text-red-300 border border-red-800/40 font-medium transition flex items-center gap-1">
+                <span>🗑️</span> Delete All
+              </button>
               <button onclick="copyAllAccounts()" class="px-2.5 py-1 rounded-lg bg-gray-800 hover:bg-gray-700 text-gray-300 font-medium transition flex items-center gap-1">
                 <span>📋</span> Copy All
               </button>
@@ -633,6 +636,9 @@ HTML_PAGE = """<!DOCTYPE html>
           const navBtn = document.getElementById('navCreateUserBtn');
           if (navBtn) navBtn.classList.remove('hidden');
           loadCreatedUsers();
+          const delAll = document.getElementById('deleteAllAccountsBtn');
+          if (delAll) delAll.classList.remove('hidden');
+          if (currentAccountList && currentAccountList.length) renderAccountsTable(currentAccountList);
         } else {
           // Member Mode: Show banner and hide admin-only modification cards
           const banner = document.getElementById('regularUserBanner');
@@ -976,7 +982,7 @@ HTML_PAGE = """<!DOCTYPE html>
               '<span class="text-[10px] text-emerald-400 bg-emerald-950/60 border border-emerald-800/40 px-1.5 py-0.5 rounded font-mono">✅ Ready</span>' : 
               '<span class="text-[10px] text-red-400 bg-red-950/60 border border-red-800/40 px-1.5 py-0.5 rounded font-mono">⚠️ Incomplete</span>'}
           </div>
-          ${isMasterAdmin ? `<button onclick="deleteAccount(${acc.index})" class="text-red-400 hover:text-red-300 text-xs px-2 py-1 rounded hover:bg-red-950/40 transition">Remove</button>` : ''}
+          ${isMasterAdmin ? `<button onclick="deleteAccount('${acc.uid}', ${acc.index})" class="shrink-0 flex items-center gap-1 text-red-300 hover:text-white text-[11px] font-semibold px-2.5 py-1.5 rounded-lg bg-red-950/50 hover:bg-red-600 border border-red-800/50 transition" title="Delete this account">🗑️ Delete</button>` : ''}
         </div>
       `).join('');
     }
@@ -1069,9 +1075,35 @@ HTML_PAGE = """<!DOCTYPE html>
       } catch (e) {}
     }
 
-    async function deleteAccount(idx) {
-      if (!confirm('Remove account #' + idx + '?')) return;
-      await fetch('/api/accounts?index=' + idx, {method: 'DELETE'});
+    async function deleteAccount(uid, idx) {
+      if (!confirm('Account UID ' + uid + ' delete karna hai?')) return;
+      const summary = document.getElementById('validationSummary');
+      try {
+        const res = await fetch('/api/accounts?uid=' + encodeURIComponent(uid) + '&index=' + idx, {method: 'DELETE'});
+        const data = await res.json().catch(() => ({}));
+        if (summary) {
+          summary.classList.remove('hidden');
+          if (res.ok && data.success && data.removed) {
+            summary.className = 'text-xs p-2.5 rounded-xl border border-emerald-800/50 bg-emerald-950/40 text-emerald-300';
+            summary.textContent = '✅ Account UID ' + uid + ' delete ho gaya.';
+          } else {
+            summary.className = 'text-xs p-2.5 rounded-xl border border-red-800/50 bg-red-950/40 text-red-300';
+            summary.textContent = '❌ ' + (data.error || 'Account delete nahi hua.');
+          }
+          setTimeout(() => summary.classList.add('hidden'), 4000);
+        }
+      } catch (e) {
+        if (summary) { summary.classList.remove('hidden'); summary.textContent = '❌ Network error while deleting.'; }
+      }
+      fetchAccounts();
+    }
+
+    async function deleteAllAccounts() {
+      if (!currentAccountList.length) { alert('Koi account saved nahi hai.'); return; }
+      if (!confirm('Saare ' + currentAccountList.length + ' accounts delete karne hain? Ye wapas nahi aayenge.')) return;
+      const res = await fetch('/api/accounts?all=1', {method: 'DELETE'});
+      const data = await res.json().catch(() => ({}));
+      alert(res.ok && data.success ? '✅ Saare accounts delete ho gaye.' : '❌ ' + (data.error || 'Delete failed'));
       fetchAccounts();
     }
 
@@ -1412,14 +1444,31 @@ async def accounts_post_handler(request):
 async def accounts_delete_handler(request):
     if not is_admin_request(request):
         return web.json_response({"error": "Forbidden: Only Master Admin can remove accounts"}, status=403)
-    idx = int(request.query.get("index", -1))
     accounts = load_saved_accounts()
-    if 1 <= idx <= len(accounts):
-        del accounts[idx - 1]
+    if request.query.get("all") == "1":
         with open(ACCS_FILE, "w", encoding="utf-8") as f:
-            for acc in accounts:
-                f.write(acc["raw"] + "\n")
-    return web.json_response({"success": True})
+            f.write("")
+        return web.json_response({"success": True, "removed": len(accounts)})
+    uid = str(request.query.get("uid", "")).strip()
+    try:
+        idx = int(request.query.get("index", -1))
+    except ValueError:
+        idx = -1
+    target = None
+    for i, acc in enumerate(accounts):
+        if uid and acc.get("uid") == uid and (idx < 0 or acc.get("index") == idx):
+            target = i; break
+    if target is None and uid:
+        target = next((i for i, a in enumerate(accounts) if a.get("uid") == uid), None)
+    if target is None and not uid:
+        target = next((i for i, a in enumerate(accounts) if a.get("index") == idx), None)
+    if target is None:
+        return web.json_response({"success": False, "removed": False, "error": "Account not found"}, status=404)
+    removed = accounts.pop(target)
+    with open(ACCS_FILE, "w", encoding="utf-8") as f:
+        for acc in accounts:
+            f.write(acc["raw"] + "\n")
+    return web.json_response({"success": True, "removed": True, "uid": removed.get("uid")})
 
 async def accounts_clean_handler(request):
     if not is_admin_request(request):
